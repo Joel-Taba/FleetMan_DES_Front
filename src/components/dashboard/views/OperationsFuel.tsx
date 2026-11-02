@@ -32,6 +32,8 @@ import { formatDateTime } from "@/lib/api/mappers/manager";
 import type { FuelRechargeResponse } from "@/lib/api/types/manager";
 import { useLang } from "@/lib/i18n";
 import { parseDecimalInput, validateDecimalInput } from "@/lib/numeric-input";
+import { codeLabel } from "@/lib/labels";
+import { appLocale } from "@/lib/i18n-messages";
 
 const STATIONS = ["TOTAL", "SHELL", "OILIBYA", "CAMRAIL", "OTHER"];
 
@@ -51,7 +53,7 @@ function groupByMonth(records: FuelRechargeResponse[]): MonthlyPoint[] {
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, v]) => ({
       key,
-      label: new Date(`${key}-01`).toLocaleDateString("fr-FR", { month: "short", year: "2-digit" }),
+      label: new Date(`${key}-01`).toLocaleDateString(appLocale(), { month: "short", year: "2-digit" }),
       quantity: Number(v.quantity.toFixed(1)),
       cost: Math.round(v.cost),
     }));
@@ -156,7 +158,7 @@ export function OperationsFuel() {
                   onChange={(e) => setForm((f) => ({ ...f, vehicleId: e.target.value }))}
                 >
                   <option value="">{t("Sélectionner un véhicule")}</option>
-                  {(vehicles ?? []).map((v) => (
+                  {(vehicles ?? []).filter((v) => v.status !== "RETIRED").map((v) => (
                     <option key={v.id} value={v.id}>{v.licensePlate} — {v.brand} {v.model}</option>
                   ))}
                 </select>
@@ -180,7 +182,7 @@ export function OperationsFuel() {
                   onChange={(e) => setForm((f) => ({ ...f, stationName: e.target.value }))}
                 >
                   <option value="">{t("Non renseignée")}</option>
-                  {STATIONS.map((s) => <option key={s} value={s}>{s}</option>)}
+                  {STATIONS.map((s) => <option key={s} value={s}>{codeLabel(s)}</option>)}
                 </select>
               </div>
               <div className="flex justify-end gap-2">
@@ -315,7 +317,7 @@ export function OperationsFuel() {
                   <td className="px-4 py-3 text-right tabular-nums">
                     {r.unitCost != null ? `${Number(r.unitCost).toFixed(0)} XAF` : "—"}
                   </td>
-                  <td className="px-4 py-3">{r.stationName ?? "—"}</td>
+                  <td className="px-4 py-3">{codeLabel(r.stationName)}</td>
                   <td className="px-4 py-3">{r.driverFullName ?? "—"}</td>
                 </tr>
               ))}

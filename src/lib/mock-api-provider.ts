@@ -1,12 +1,16 @@
 import type {
+  IncidentResponse,
+  ApiDriver,
   ApiTrip,
   BudgetResponse,
+  DriverAbsence,
   DriverDocumentResponse,
   ExpenseResponse,
   PageResponse,
   VehicleDocumentResponse,
 } from "@/lib/api/types/manager";
 import { computeDocStatus } from "@/lib/documents";
+import { getCurrentUser } from "@/lib/auth/session";
 import { assertFiniteNumber } from "@/lib/numeric-input";
 import {
   ACTIVE_ASSIGNMENT_STATUSES,
@@ -33,21 +37,29 @@ import {
   enabledFeaturesForPlan,
   getMockDatabase,
   linkDriverToVehicleForTrip,
+  planWithFeatures,
   saveMockDatabase,
   unlinkDriverFromVehicleForTrip,
   type MockDatabase,
   type PendingSubscriptionRecord,
+  type SubscriptionOrderRecord,
   type SubscriptionPlanRecord,
 } from "@/lib/mock-store";
 import { computeFuelConsumed, refueledDuringTrip } from "@/lib/trips/fuel";
 import { defaultLicenseCategoryFor, driverLicenseError } from "@/lib/drivers/license";
+import { vehicleComplianceError } from "@/lib/vehicles/compliance";
+import { overlappingAbsence } from "@/lib/drivers/status";
+import { codeLabel } from "@/lib/labels";
 
 function delay(ms = 150) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
 function parsePath(path: string) {
-  const [pathname, queryString = ""] = path.split("?");
+  const [rawPathname, queryString = ""] = path.split("?");
+  // L'abonnement est porté par l'entreprise (/organization/subscription) ; en démo, l'entreprise
+  // de démonstration réutilise l'abonnement simulé historique.
+  const pathname = rawPathname.replace(/^\/api\/v1\/organization\/subscription/, "/api/v1/fleet-managers/me/subscription");
   return { pathname, params: new URLSearchParams(queryString) };
 }
 
@@ -79,11 +91,8 @@ function assertMockTripSlot(
   db: MockDb,
   params: { vehicleId: string; driverId: string; start: number; end: number; excludeTripId?: string }
 ) {
-  const vehicle = db.vehicles.find((v) => v.id === params.vehicleId);
-  if (vehicle?.status === "MAINTENANCE") throw new Error("Ce véhicule est en maintenance.");
-  const driver = db.drivers.find((d) => d.userId === params.driverId);
-  if (driver?.status === "INACTIVE") throw new Error("Ce conducteur est inactif.");
   if (!(params.end > params.start)) throw new Error("Le retour prévu doit être postérieur au départ prévu.");
+  assertMockCrewQualified(db, params);
   assertMockDriverLicensed(db, params);
   const message = conflictMessage(
     findTripConflict(db.trips, db.assignments, {
@@ -111,6 +120,66 @@ function assertMockDriverLicensed(
     validOn
   );
   if (message) throw new Error(message);
+}
+
+/** Statut du jour (règle backend) : absence en cours → ON_LEAVE / SUSPENDED, parti → LEFT. */
+function withEffectiveStatus(db: MockDb, driver: ApiDriver): ApiDriver {
+  const today = localDate(Date.now());
+  const absences = (db.driverAbsences ?? []).filter((a) => a.driverId === driver.userId && !a.cancelledAt);
+  const contract = driver.contractStatus ?? (driver.status === "LEFT" ? "LEFT" : "ACTIVE");
+  const current = overlappingAbsence(absences, today);
+  const next = absences
+    .filter((a) => a.startDate > today)
+    .sort((a, b) => a.startDate.localeCompare(b.startDate))[0] ?? null;
+  const status = contract === "LEFT" ? "LEFT" : current ? (current.type === "SUSPENSION" ? "SUSPENDED" : "ON_LEAVE") : "ACTIVE";
+  return { ...driver, contractStatus: contract, status, currentAbsence: current, nextAbsence: next };
+}
+
+/** Équipage qualifié (règle backend assertCrewQualified) : véhicule engageable et en règle, chauffeur présent. */
+function assertMockCrewQualified(
+  db: MockDb,
+  params: { vehicleId: string; driverId: string; start: number; end: number }
+) {
+  const vehicle = db.vehicles.find((v) => v.id === params.vehicleId);
+  if (vehicle && vehicle.status !== "AVAILABLE" && vehicle.status !== "ON_TRIP") {
+    throw new Error(`Véhicule indisponible : ${codeLabel(vehicle.status, "vehicleStatus").toLowerCase()}.`);
+  }
+  const driver = db.drivers.find((d) => d.userId === params.driverId);
+  if ((driver?.contractStatus ?? driver?.status) === "LEFT") {
+    throw new Error("Ce chauffeur a quitté l'entreprise : réintégrez-le avant de l'engager.");
+  }
+  const from = localDate(params.start);
+  const to = localDate(params.end < 8e15 ? params.end : params.start);
+  const absence = overlappingAbsence(
+    (db.driverAbsences ?? []).filter((a) => a.driverId === params.driverId),
+    from,
+    to
+  );
+  if (absence) {
+    throw new Error(`Ce chauffeur est absent sur ce créneau (${codeLabel(absence.type)} du ${absence.startDate}${absence.endDate ? ` au ${absence.endDate}` : ""}).`);
+  }
+  const compliance = vehicleComplianceError(
+    db.vehicleDocuments.filter((d) => d.vehicleId === params.vehicleId),
+    to
+  );
+  if (compliance) throw new Error(compliance);
+}
+
+function mockDriverHasCommitments(db: MockDb, driverId: string, from: string, to: string | null): boolean {
+  const start = new Date(`${from}T00:00:00`).getTime();
+  const end = to ? new Date(`${to}T23:59:59`).getTime() : Number.MAX_SAFE_INTEGER;
+  const open = (status: string) => !["COMPLETED", "CANCELLED", "NO_SHOW"].includes(status);
+  const tripHit = db.trips.some((t) => {
+    if (t.driverId !== driverId || !open(t.status) || !t.startDate) return false;
+    const s0 = new Date(`${t.startDate}T${(t.startTime || "00:00:00").slice(0, 8)}`).getTime();
+    const e0 = t.scheduledReturnDatetime ? new Date(t.scheduledReturnDatetime).getTime() : Number.MAX_SAFE_INTEGER;
+    return s0 < end && e0 > start;
+  });
+  const assignmentHit = db.assignments.some(
+    (a) => a.driverId === driverId && open(a.status) &&
+      new Date(a.startDatetime).getTime() < end && new Date(a.endDatetime).getTime() > start
+  );
+  return tripHit || assignmentHit;
 }
 
 function localDate(epochMs: number): string {
@@ -159,6 +228,77 @@ function applyMockIncidentImpact(db: MockDb, incident: Record<string, unknown>) 
   }
 }
 
+/** Souscription en mode démo : mêmes règles que SubscriptionCheckoutService (paiement simulé). */
+function mockCheckout(db: MockDb, planId: string, cycle: "MONTHLY" | "ANNUAL", persist: () => void) {
+  const plan = db.subscriptionPlans.find((p) => p.id === planId);
+  if (!plan) throw new Error("Plan tarifaire introuvable.");
+  if (!plan.isActive) throw new Error(`Le plan « ${plan.name} » n'est plus proposé.`);
+  const free = !plan.monthlyPrice;
+  const amount = free ? 0 : cycle === "MONTHLY" ? plan.monthlyPrice : plan.annualPrice;
+  if (amount == null) throw new Error(`Le plan « ${plan.name} » n'est pas proposé en facturation annuelle.`);
+  const sub = buildManagerSubscription(db, DEMO_MANAGER_ID);
+  const over: string[] = [];
+  if (plan.maxFleets > 0 && sub.currentFleets > plan.maxFleets) over.push(`${sub.currentFleets} flottes pour ${plan.maxFleets} autorisées`);
+  if (plan.maxVehicles > 0 && sub.currentVehicles > plan.maxVehicles) over.push(`${sub.currentVehicles} véhicules pour ${plan.maxVehicles} autorisés`);
+  if (plan.maxDrivers > 0 && sub.currentDrivers > plan.maxDrivers) over.push(`${sub.currentDrivers} chauffeurs pour ${plan.maxDrivers} autorisés`);
+  if (over.length) throw new Error(`Le plan « ${plan.name} » ne couvre pas votre usage actuel (${over.join(", ")}).`);
+  db.subscriptionOrders = (db.subscriptionOrders ?? []).map((o) =>
+    o.managerId === DEMO_MANAGER_ID && o.status === "PENDING" ? { ...o, status: "CANCELLED" as const } : o
+  );
+  const now = new Date().toISOString();
+  const order: SubscriptionOrderRecord = {
+    id: `order-${Date.now()}`,
+    managerId: DEMO_MANAGER_ID,
+    planId: plan.id,
+    planName: plan.name,
+    billingCycle: free ? null : cycle,
+    amount,
+    currency: plan.currency,
+    status: "PENDING",
+    paymentProvider: free ? "NONE" : "SIMULATOR",
+    paymentReference: free ? null : `SIM-${Date.now().toString(36).toUpperCase()}`,
+    periodStart: null,
+    periodEnd: null,
+    createdAt: now,
+    paidAt: null,
+    paymentInstructions: free ? null : "Paiement simulé (service de paiement non encore branché) : confirmez-le depuis votre écran d'abonnement.",
+    simulation: !free,
+  };
+  db.subscriptionOrders.unshift(order);
+  if (free) applyMockPaidPeriod(db, order);
+  persist();
+  return order;
+}
+
+/** Même plan encore actif : période ajoutée à la fin en cours ; sinon elle démarre aujourd'hui. */
+function applyMockPaidPeriod(db: MockDb, order: SubscriptionOrderRecord) {
+  const today = new Date().toISOString().slice(0, 10);
+  const current = db.managerSubscriptions[order.managerId];
+  const plan = db.subscriptionPlans.find((p) => p.id === order.planId);
+  const free = !plan?.monthlyPrice;
+  const addPeriod = (from: string) => {
+    const d = new Date(`${from}T00:00:00`);
+    if (order.billingCycle === "ANNUAL") d.setFullYear(d.getFullYear() + 1);
+    else d.setMonth(d.getMonth() + 1);
+    return d.toISOString().slice(0, 10);
+  };
+  const extend = !free && current?.planId === order.planId && current.subscriptionStatus === "ACTIVE"
+    && !!current.subscriptionEnd && current.subscriptionEnd >= today;
+  const start = extend ? current!.subscriptionEnd! : today;
+  const end = free ? null : addPeriod(start);
+  db.managerSubscriptions[order.managerId] = {
+    planId: order.planId,
+    subscriptionStatus: "ACTIVE",
+    subscriptionStart: extend ? current!.subscriptionStart : today,
+    subscriptionEnd: end,
+    billingCycle: free ? null : order.billingCycle,
+  };
+  order.status = "PAID";
+  order.paidAt = new Date().toISOString();
+  order.periodStart = start;
+  order.periodEnd = end;
+}
+
 function idFromPath(pathname: string, prefix: string): string | null {
   const re = new RegExp(`^${prefix.replace(/\//g, "\\/")}/([^/?]+)$`);
   const m = pathname.match(re);
@@ -173,6 +313,52 @@ function referenceKind(pathname: string): string | null {
 function daysUntil(expiryDate?: string | null): number {
   if (!expiryDate) return 999;
   return Math.ceil((new Date(expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
+}
+
+// Mode démo : mêmes pièces que le backend, les documents du jeu d'essai sont réputés approuvés.
+const MOCK_CATALOG: Array<[string, string, boolean]> = [
+  ["VEHICLE", "INSURANCE", true], ["VEHICLE", "TECHNICAL_CONTROL", true], ["VEHICLE", "REGISTRATION", true],
+  ["VEHICLE", "TAX_STICKER", false], ["VEHICLE", "TRANSPORT_PERMIT", false],
+  ["DRIVER", "DRIVING_LICENSE", true], ["DRIVER", "MEDICAL_CERT", false], ["DRIVER", "PROFESSIONAL_CARD", false],
+  ["DRIVER", "WORK_CONTRACT", false], ["DRIVER", "ID_CARD", false],
+  ["MANAGER", "ID_CARD", false], ["MANAGER", "WORK_CONTRACT", false],
+];
+
+function mockDocumentCatalog() {
+  return MOCK_CATALOG.map(([targetType, docType, legal]) => ({
+    targetType, docType, legal, mandatory: legal, expiryRequired: docType !== "REGISTRATION",
+  }));
+}
+
+function mockTargetDocs(db: MockDb, kind: string, id: string): Array<{ docType: string; expiryDate?: string | null; id: string; status?: string }> {
+  if (kind === "vehicles") return db.vehicleDocuments.filter((d) => d.vehicleId === id);
+  if (kind === "drivers") return (db.driverDocuments ?? []).filter((d) => d.driverId === id);
+  return [];
+}
+
+function mockChecklist(db: MockDb, kind: string, id: string) {
+  const target = kind === "vehicles" ? "VEHICLE" : kind === "drivers" ? "DRIVER" : "MANAGER";
+  const docs = mockTargetDocs(db, kind, id);
+  return MOCK_CATALOG.filter(([t]) => t === target).map(([, docType, legal]) => {
+    const doc = docs.find((d) => d.docType === docType);
+    const status = doc ? computeDocStatus(doc.expiryDate) : null;
+    return {
+      docType, legal, mandatory: legal,
+      state: !doc ? "MISSING" : status === "EXPIRED" ? "EXPIRED" : status === "EXPIRING_SOON" ? "EXPIRING" : "OK",
+      expiryDate: doc?.expiryDate ?? null, documentId: doc?.id ?? null, renewalPending: false,
+    };
+  });
+}
+
+/** Mode démo : dossier minimal d'un incident du jeu d'essai. */
+function mockIncidentCase(incident: IncidentResponse) {
+  return {
+    incident,
+    details: { insuranceStatus: "NONE", responsibility: "UNDETERMINED", injuries: false, thirdPartyInvolved: false },
+    tripCode: null, handlerName: null, reportedByName: incident.reportedBy ?? null, vehicleStatus: null,
+    vehicleImmobilized: false, vehicleDrivable: true, attachments: [], timeline: [], costs: [],
+    approvedCosts: 0, pendingCosts: 0, netCost: 0, closureGaps: [], handlers: [],
+  };
 }
 
 export class MockApiProvider {
@@ -243,7 +429,11 @@ export class MockApiProvider {
     if (pathname === "/api/v1/public/subscription-plans") {
       return db.subscriptionPlans
         .filter((p) => p.isActive)
-        .sort((a, b) => a.monthlyPrice - b.monthlyPrice);
+        .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.monthlyPrice - b.monthlyPrice)
+        .map((p) => planWithFeatures(db, p));
+    }
+    if (pathname === "/api/v1/fleet-managers/me/subscription/orders") {
+      return (db.subscriptionOrders ?? []).filter((o) => o.managerId === DEMO_MANAGER_ID);
     }
 
     // Manager profile & KPIs
@@ -260,6 +450,16 @@ export class MockApiProvider {
       const fleet = db.fleets.find((f) => f.id === fleetId);
       if (!fleet) throw new Error("Flotte introuvable");
       return fleet;
+    }
+
+    if (pathname === "/api/v1/vehicles/lookup/vehicle-types") {
+      return (db.references["vehicle-types"] ?? []).map((t) => ({ id: t.id, label: t.label, code: t.code }));
+    }
+    const absencesOf = pathname.match(/^\/api\/v1\/drivers\/([^/]+)\/absences$/);
+    if (absencesOf) {
+      return (db.driverAbsences ?? [])
+        .filter((a) => a.driverId === absencesOf[1])
+        .sort((a, b) => b.startDate.localeCompare(a.startDate));
     }
 
     // Vehicles
@@ -280,7 +480,7 @@ export class MockApiProvider {
     if (driverId && !pathname.includes("/documents") && !pathname.includes("/assign-vehicle")) {
       const d = db.drivers.find((x) => x.userId === driverId);
       if (!d) throw new Error("Conducteur introuvable");
-      return d;
+      return withEffectiveStatus(db, d);
     }
 
     const vehicleDocs = pathname.match(/^\/api\/v1\/vehicles\/([^/]+)\/documents$/);
@@ -307,15 +507,18 @@ export class MockApiProvider {
       if (fleetFilter) list = list.filter((d) => d.fleetId === fleetFilter);
       if (assigned === "true") list = list.filter((d) => !!d.assignedVehicleId);
       if (assigned === "false") list = list.filter((d) => !d.assignedVehicleId);
-      return list;
+      return list.map((d) => withEffectiveStatus(db, d));
     }
 
     // Trips
+    if (/^\/api\/v1\/trips\/[^/]+\/submissions$/.test(pathname)) {
+      return [];
+    }
     if (pathname === "/api/v1/trips/my-active") {
       const userId = params.get("driverId");
       const active = db.trips.find(
         (trip) =>
-          (trip.status === "DEPARTED" || trip.status === "RETURNING") &&
+          (trip.status === "DEPARTED" || trip.status === "ARRIVED") &&
           (!userId || trip.driverId === userId)
       );
       if (!active) throw new Error("Aucun trajet actif");
@@ -330,7 +533,7 @@ export class MockApiProvider {
       return history;
     }
     if (pathname === "/api/v1/trips/open") {
-      return db.trips.filter((t) => t.status === "DEPARTED" || t.status === "RETURNING");
+      return db.trips.filter((t) => t.status === "DEPARTED" || t.status === "ARRIVED");
     }
     if (pathname === "/api/v1/trips") {
       let list = db.trips;
@@ -356,6 +559,14 @@ export class MockApiProvider {
 
     // Budgets
     if (pathname === "/api/v1/budget/budgets") return db.budgets;
+    if (pathname === "/api/v1/budget/budgets/company") return db.budgets;
+    if (pathname === "/api/v1/organization/expense-policy") {
+      return { approvalThreshold: (db as MockDb & { expenseThreshold?: number }).expenseThreshold ?? 100000 };
+    }
+    if (pathname === "/api/v1/budget/expenses/company") {
+      const adminOnly = params.get("adminOnly") === "true";
+      return db.expenses.filter((e) => !adminOnly || (e.status === "PENDING" && e.approvalLevel === "ADMIN"));
+    }
     const budgetId = idFromPath(pathname, "/api/v1/budget/budgets");
     if (budgetId && !pathname.endsWith("/recalculate")) {
       const b = db.budgets.find((x) => x.id === budgetId);
@@ -434,11 +645,26 @@ export class MockApiProvider {
     }
 
     // Operations
+    if (pathname === "/api/v1/operations/incidents/mine") return db.incidents;
+    const incidentCase = pathname.match(/^\/api\/v1\/operations\/incidents\/([^/]+)\/case$/);
+    if (incidentCase) {
+      const incident = db.incidents.find((i) => i.id === incidentCase[1]);
+      if (!incident) throw new Error("Incident introuvable.");
+      return mockIncidentCase(incident);
+    }
     if (pathname === "/api/v1/operations/incidents") return db.incidents;
     if (pathname === "/api/v1/operations/maintenances") return db.maintenances;
     if (pathname === "/api/v1/operations/fuel-recharges") return db.fuelRecharges;
 
     // Documents
+    if (pathname === "/api/v1/documents/pending" || pathname === "/api/v1/documents/missing") return [];
+    if (pathname === "/api/v1/documents/catalog") return mockDocumentCatalog();
+    const docChecklist = pathname.match(/^\/api\/v1\/(vehicles|drivers|managers)\/([^/]+)\/documents\/checklist$/);
+    if (docChecklist) return mockChecklist(db, docChecklist[1], docChecklist[2]);
+    const docHistory = pathname.match(/^\/api\/v1\/(vehicles|drivers|managers)\/([^/]+)\/documents\/history$/);
+    if (docHistory) return mockTargetDocs(db, docHistory[1], docHistory[2]);
+    const managerDocs = pathname.match(/^\/api\/v1\/managers\/([^/]+)\/documents$/);
+    if (managerDocs) return pageOf([], 0, 100);
     if (pathname === "/api/v1/documents/compliance-report") return buildComplianceReport(db);
     if (pathname === "/api/v1/documents/expiring") {
       const page = Number(params.get("page") ?? 0);
@@ -535,7 +761,8 @@ export class MockApiProvider {
     }
 
     // Super admin — plans & subscriptions
-    if (pathname === "/api/v1/admin/super/plans") return db.subscriptionPlans;
+    if (pathname === "/api/v1/admin/super/plans") return db.subscriptionPlans.map((p) => planWithFeatures(db, p));
+    if (pathname === "/api/v1/admin/super/subscriptions/orders") return db.subscriptionOrders ?? [];
     if (pathname === "/api/v1/admin/super/subscriptions/pending") return db.pendingSubscriptions;
     if (pathname === "/api/v1/admin/super/subscriptions/history") {
       return [...db.subscriptionHistory].sort(
@@ -562,10 +789,150 @@ export class MockApiProvider {
     return [];
   }
 
+  /** Cycle de vie véhicule / chauffeur (règles backend 055) ; undefined si la route n'est pas concernée. */
+  private static postLifecycle(db: MockDb, pathname: string, body: Record<string, unknown>): unknown {
+    const today = localDate(Date.now());
+    const retire = pathname.match(/^\/api\/v1\/vehicles\/([^/]+)\/retire$/);
+    if (retire) {
+      const vehicle = db.vehicles.find((v) => v.id === retire[1]);
+      if (!vehicle) throw new Error("Véhicule introuvable");
+      if (vehicle.status === "RETIRED") throw new Error("Ce véhicule a déjà été retiré du parc.");
+      if (vehicle.status === "ON_TRIP") throw new Error("Ce véhicule est en trajet : enregistrez d'abord son retour.");
+      const type = String(body.retirementType ?? "");
+      const retiredAt = String(body.retiredAt ?? today);
+      if (retiredAt > today) throw new Error("Retrait du parc invalide : la date de sortie ne peut pas être dans le futur");
+      if (type === "OTHER" && !body.reason) throw new Error("Retrait du parc invalide : précisez le motif de la sortie");
+      db.drivers.forEach((d) => {
+        if (d.assignedVehicleId === vehicle.id) d.assignedVehicleId = null;
+      });
+      vehicle.currentDriverId = null;
+      vehicle.status = "RETIRED";
+      vehicle.lifecycle = {
+        statusReason: null,
+        statusChangedAt: new Date().toISOString(),
+        retiredAt,
+        retirementType: type,
+        retirementReason: body.reason ? String(body.reason) : null,
+        salePrice: type === "SOLD" && body.salePrice != null ? Number(body.salePrice) : null,
+      };
+      return vehicle;
+    }
+    const assign = pathname.match(/^\/api\/v1\/drivers\/([^/]+)\/(assign-vehicle|unassign-vehicle)$/);
+    if (assign) {
+      const driver = db.drivers.find((d) => d.userId === assign[1]);
+      if (!driver) throw new Error("Chauffeur introuvable.");
+      const previous = db.vehicles.find((v) => v.id === driver.assignedVehicleId);
+      if (assign[2] === "unassign-vehicle") {
+        if (previous) previous.currentDriverId = null;
+        driver.assignedVehicleId = null;
+        return null;
+      }
+      const vehicle = db.vehicles.find((v) => v.id === body.vehicleId);
+      if (!vehicle) throw new Error("Véhicule introuvable");
+      if (vehicle.fleetId !== driver.fleetId) throw new Error("Ce chauffeur n'appartient pas à cette flotte.");
+      if (vehicle.status === "RETIRED" || vehicle.status === "IMMOBILIZED") {
+        throw new Error(`Ce véhicule n'est pas utilisable actuellement (${codeLabel(vehicle.status).toLowerCase()}).`);
+      }
+      const typeCode = (db.references?.["vehicle-types"] ?? []).find((t) => t.id === vehicle.vehicleTypeId)?.code;
+      const licence = driverLicenseError(
+        (db.driverDocuments ?? []).filter((d) => d.driverId === driver.userId),
+        defaultLicenseCategoryFor(typeCode),
+        today
+      );
+      if (licence) throw new Error(licence);
+      const compliance = vehicleComplianceError(db.vehicleDocuments.filter((d) => d.vehicleId === vehicle.id), today);
+      if (compliance) throw new Error(compliance);
+      if (previous) previous.currentDriverId = null;
+      db.drivers.forEach((d) => {
+        if (d.assignedVehicleId === vehicle.id) d.assignedVehicleId = null;
+      });
+      driver.assignedVehicleId = vehicle.id;
+      vehicle.currentDriverId = driver.userId;
+      return null;
+    }
+    const contract = pathname.match(/^\/api\/v1\/drivers\/([^/]+)\/(leave|reinstate)$/);
+    if (contract) {
+      const driver = db.drivers.find((d) => d.userId === contract[1]);
+      if (!driver) throw new Error("Chauffeur introuvable.");
+      if (contract[2] === "leave") {
+        if (mockDriverHasCommitments(db, driver.userId, today, null)) {
+          throw new Error("Ce chauffeur a des trajets ou des affectations non terminés : terminez-les, annulez-les ou réaffectez-les d'abord.");
+        }
+        const vehicle = db.vehicles.find((v) => v.id === driver.assignedVehicleId);
+        if (vehicle) vehicle.currentDriverId = null;
+        driver.assignedVehicleId = null;
+        driver.status = "LEFT";
+        driver.contractStatus = "LEFT";
+        driver.leftAt = String(body.leftAt ?? today);
+        driver.leftReason = body.reason ? String(body.reason) : null;
+      } else {
+        assertMockPlanLimit(db, DEMO_MANAGER_ID, "driver");
+        driver.status = "ACTIVE";
+        driver.contractStatus = "ACTIVE";
+        driver.leftAt = null;
+        driver.leftReason = null;
+        driver.hireDate = today;
+      }
+      return withEffectiveStatus(db, driver);
+    }
+    const absences = pathname.match(/^\/api\/v1\/drivers\/([^/]+)\/absences(?:\/([^/]+)\/(end|cancel))?$/);
+    if (absences) {
+      db.driverAbsences = db.driverAbsences ?? [];
+      const driverId = absences[1];
+      if (absences[2]) {
+        const absence = db.driverAbsences.find((a) => a.id === absences[2] && a.driverId === driverId && !a.cancelledAt);
+        if (!absence) throw new Error("Absence invalide : absence introuvable ou déjà annulée");
+        if (absences[3] === "cancel") {
+          absence.cancelledAt = new Date().toISOString();
+        } else {
+          const endDate = String(body.endDate ?? "");
+          if (endDate < absence.startDate) throw new Error("Absence invalide : la date de fin précède la date de début");
+          if (absence.endDate && endDate > absence.endDate) {
+            throw new Error("Absence invalide : pour prolonger l'absence, déclarez une nouvelle période à la suite");
+          }
+          absence.endDate = endDate;
+        }
+        return absence;
+      }
+      const type = String(body.type ?? "");
+      const startDate = String(body.startDate ?? "");
+      const endDate = body.endDate ? String(body.endDate) : null;
+      if (!startDate) throw new Error("Absence invalide : la date de début est obligatoire");
+      if (!endDate && type !== "SUSPENSION") throw new Error("Absence invalide : la date de fin est obligatoire (seule une suspension peut rester ouverte)");
+      if (endDate && endDate < startDate) throw new Error("Absence invalide : la date de fin précède la date de début");
+      if (type === "SUSPENSION" && !body.reason) throw new Error("Absence invalide : indiquez le motif de la suspension");
+      if (overlappingAbsence(db.driverAbsences.filter((a) => a.driverId === driverId), startDate, endDate ?? "9999-12-31")) {
+        throw new Error("Une autre absence est déjà enregistrée sur ces dates.");
+      }
+      if (mockDriverHasCommitments(db, driverId, startDate, endDate)) {
+        throw new Error("Ce chauffeur a des trajets ou des affectations prévus pendant cette absence : réaffectez-les ou annulez-les d'abord.");
+      }
+      const absence: DriverAbsence = {
+        id: `abs-${Date.now()}`,
+        driverId,
+        type,
+        startDate,
+        endDate,
+        reason: body.reason ? String(body.reason) : null,
+        createdAt: new Date().toISOString(),
+        cancelledAt: null,
+      };
+      db.driverAbsences.push(absence);
+      return absence;
+    }
+    return undefined;
+  }
+
   static async post(path: string, body: Record<string, unknown>): Promise<unknown> {
     await delay();
     const db = this.db();
     const { pathname } = parsePath(path);
+
+    const lifecycleResult = this.postLifecycle(db, pathname, body);
+    if (lifecycleResult !== undefined) {
+      this.persist(db);
+      return lifecycleResult;
+    }
 
     if (pathname === "/api/v1/public/register-manager") {
       const email = String(body.email ?? "");
@@ -630,6 +997,11 @@ export class MockApiProvider {
 
     if (pathname === "/api/v1/vehicles") {
       assertMockPlanLimit(db, DEMO_MANAGER_ID, "vehicle");
+      if (!body.vehicleTypeId) throw new Error("Le type de véhicule est obligatoire : il détermine la catégorie de permis exigée.");
+      const plateKey = (p: string) => p.toUpperCase().replace(/[^A-Z0-9]/g, "");
+      if (db.vehicles.some((v) => plateKey(v.licensePlate) === plateKey(String(body.licensePlate ?? "")))) {
+        throw new Error("Ce numéro d'immatriculation est déjà utilisé.");
+      }
       const fleetId = String(body.fleetId ?? "f1");
       const id = `v-${Date.now()}`;
       const vehicle = {
@@ -637,18 +1009,18 @@ export class MockApiProvider {
         fleetId,
         managerId: DEMO_MANAGER_ID,
         currentDriverId: null,
-        vehicleTypeId: String(body.vehicleTypeId ?? "vt-truck"),
-        licensePlate: String(body.licensePlate ?? `XX-${id.slice(-3)}`),
-        vehicleSerialNumber: String(body.vehicleSerialNumber ?? `VIN-${id}`),
-        brand: String(body.brand ?? "Toyota"),
-        model: String(body.model ?? "Hilux"),
-        manufacturingYear: Number(body.manufacturingYear ?? 2022),
-        transmissionType: String(body.transmissionType ?? "MANUAL"),
-        fuelType: String(body.fuelType ?? "DIESEL"),
-        tankCapacity: Number(body.tankCapacity ?? 80),
-        totalSeatNumber: Number(body.totalSeatNumber ?? 3),
-        averageFuelConsumption: Number(body.averageFuelConsumption ?? 12),
-        color: String(body.color ?? "Bleu"),
+        vehicleTypeId: body.vehicleTypeId ? String(body.vehicleTypeId) : null,
+        licensePlate: String(body.licensePlate ?? "").trim().toUpperCase(),
+        vehicleSerialNumber: body.vehicleSerialNumber ? String(body.vehicleSerialNumber) : null,
+        brand: String(body.brand ?? ""),
+        model: String(body.model ?? ""),
+        manufacturingYear: body.manufacturingYear != null ? Number(body.manufacturingYear) : null,
+        transmissionType: body.transmissionType ? String(body.transmissionType) : null,
+        fuelType: body.fuelType ? String(body.fuelType) : null,
+        tankCapacity: body.tankCapacity != null ? Number(body.tankCapacity) : null,
+        totalSeatNumber: body.totalSeatNumber != null ? Number(body.totalSeatNumber) : null,
+        averageFuelConsumption: body.averageFuelConsumption != null ? Number(body.averageFuelConsumption) : null,
+        color: body.color ? String(body.color) : null,
         status: "AVAILABLE",
         photoUrl: null,
         financialParameters: body.financialParameters ?? null,
@@ -686,6 +1058,13 @@ export class MockApiProvider {
     }
 
     if (pathname === "/api/v1/budget/expenses") {
+      // Règles backend (ExpenseService) : types automatiques refusés, niveau de validation calculé.
+      if (["FUEL", "MAINTENANCE", "INCIDENT"].includes(String(body.expenseType))) {
+        throw new Error("Carburant, maintenance et incidents sont comptés depuis leur opération : enregistrez le plein, la maintenance ou l'incident (une saisie manuelle les compterait deux fois).");
+      }
+      const actor = getCurrentUser();
+      const threshold = (db as MockDb & { expenseThreshold?: number }).expenseThreshold ?? 100000;
+      const enteredByStaff = !!actor?.roles?.some((r) => r === "FLEET_MANAGER" || r === "FLEET_ADMIN");
       const vehicle = db.vehicles.find((v) => v.id === body.vehicleId);
       const expense: ExpenseResponse = {
         id: `exp-${Date.now()}`,
@@ -706,6 +1085,12 @@ export class MockApiProvider {
         driverId: vehicle?.currentDriverId ?? null,
         driverFullName: null,
         createdAt: new Date().toISOString(),
+        createdBy: actor?.id ?? null,
+        approvalLevel: enteredByStaff || Number(body.amount ?? 0) > threshold ? "ADMIN" : "MANAGER",
+        overBudget: false,
+        receiptUrl: body.receiptUrl ? String(body.receiptUrl) : null,
+        receiptName: body.receiptName ? String(body.receiptName) : null,
+        receiptMime: body.receiptMime ? String(body.receiptMime) : null,
       };
       db.expenses.unshift(expense);
       this.persist(db);
@@ -754,7 +1139,7 @@ export class MockApiProvider {
       if (vehicle) vehicle.status = "AVAILABLE";
       unlinkDriverFromVehicleForTrip(db, trip.driverId, trip.vehicleId);
       const assignment = db.assignments.find(
-        (a) => a.missionId === trip.id || a.notes?.includes(trip.tripCode ?? "")
+        (a) => a.id === trip.assignmentId
       );
       if (assignment) {
         assignment.status = "COMPLETED";
@@ -769,7 +1154,9 @@ export class MockApiProvider {
       const vehicle = db.vehicles.find((v) => v.id === body.vehicleId);
       const departureKm = assertFiniteNumber(body.departureKmIndex, "Index kilométrage", { required: true, min: 0 });
       const departureFuel = assertFiniteNumber(body.departureFuelIndex, "Index carburant", { required: true, min: 0 });
-      const missionCost = assertFiniteNumber(body.missionCost, "Coût mission", { min: 0 });
+      if (!body.destinationLocation || !String(body.destinationLocation).trim()) {
+        throw new Error("La destination est obligatoire.");
+      }
       const startDate = String(body.startDate ?? new Date().toISOString().slice(0, 10));
       const startTime = String(body.startTime ?? "08:00:00");
       const scheduledReturn = body.scheduledReturnDatetime ? String(body.scheduledReturnDatetime) : null;
@@ -810,12 +1197,52 @@ export class MockApiProvider {
         departureLat: body.departureLat != null ? Number(body.departureLat) : null,
         departureLng: body.departureLng != null ? Number(body.departureLng) : null,
         missionObject: body.missionObject ? String(body.missionObject) : null,
-        missionCost,
-        missionCostCurrency: body.missionCostCurrency ? String(body.missionCostCurrency) : "XAF",
+        destinationLocation: body.destinationLocation ? String(body.destinationLocation) : null,
+        destinationLat: body.destinationLat != null ? Number(body.destinationLat) : null,
+        destinationLng: body.destinationLng != null ? Number(body.destinationLng) : null,
         departureRegisteredAt: null,
         details,
       };
       db.trips.unshift(trip);
+      this.persist(db);
+      return trip;
+    }
+
+    const incidentStep = pathname.match(/^\/api\/v1\/operations\/incidents\/([^/]+)\/transition$/);
+    if (incidentStep) {
+      const incident = db.incidents.find((i) => i.id === incidentStep[1]);
+      if (!incident) throw new Error("Incident introuvable.");
+      incident.status = String(body.status);
+      incident.isOpen = ["REPORTED", "ACKNOWLEDGED", "UNDER_INVESTIGATION"].includes(incident.status);
+      this.persist(db);
+      return mockIncidentCase(incident);
+    }
+
+    const docReview = pathname.match(/^\/api\/v1\/documents\/([^/]+)\/(approve|reject)$/);
+    if (docReview) {
+      const doc = [...db.vehicleDocuments, ...(db.driverDocuments ?? [])].find((d) => d.id === docReview[1]);
+      if (!doc) throw new Error("Document introuvable.");
+      doc.reviewStatus = docReview[2] === "approve" ? "APPROVED" : "REJECTED";
+      doc.current = docReview[2] === "approve";
+      doc.status = docReview[2] === "approve" ? computeDocStatus(doc.expiryDate) : "REJECTED";
+      this.persist(db);
+      return doc;
+    }
+
+    const arriveTrip = pathname.match(/^\/api\/v1\/trips\/([^/]+)\/arrive$/);
+    if (arriveTrip) {
+      const trip = db.trips.find((t) => t.id === arriveTrip[1]);
+      if (!trip) throw new Error("Trajet introuvable.");
+      if (trip.status !== "DEPARTED") throw new Error("Seul un trajet parti peut être déclaré arrivé.");
+      trip.status = "ARRIVED";
+      trip.arrivedAt = new Date().toISOString().slice(0, 19);
+      trip.arrivalLocation = body.arrivalLocation ? String(body.arrivalLocation) : trip.destinationLocation ?? null;
+      trip.arrivalNotes = body.notes ? String(body.notes) : null;
+      const delivered = Array.isArray(body.delivered) ? (body.delivered as Array<Record<string, unknown>>) : [];
+      for (const d of delivered) {
+        const line = trip.details?.find((x) => x.id === d.detailId);
+        if (line) line.deliveredQuantity = Number(d.deliveredQuantity ?? 0);
+      }
       this.persist(db);
       return trip;
     }
@@ -848,26 +1275,16 @@ export class MockApiProvider {
       trip.departureRegisteredAt = now.toISOString();
       if (vehicle) vehicle.status = "ON_TRIP";
       linkDriverToVehicleForTrip(db, trip.driverId, trip.vehicleId);
-      const startIso = `${trip.startDate}T${trip.startTime ?? "08:00:00"}`;
-      const endDate = new Date(startIso);
-      endDate.setHours(endDate.getHours() + 8);
-      db.assignments.unshift({
-        id: `a-trip-${trip.id}`,
-        scheduleId: db.schedules[0]?.id ?? "s1",
-        fleetId: trip.fleetId ?? vehicle?.fleetId ?? "f1",
-        vehicleId: trip.vehicleId,
-        driverId: trip.driverId,
-        missionId: trip.id,
-        startDatetime: startIso,
-        endDatetime: endDate.toISOString(),
-        status: "IN_PROGRESS",
-        startLocation: trip.departureLocation ?? "Départ mission",
-        endLocation: null,
-        estimatedKm: null,
-        actualKm: null,
-        notes: trip.tripCode ? `Trajet ${trip.tripCode}` : null,
-        createdAt: now.toISOString(),
-      });
+      // Le premier départ ouvre le poste du binôme qui couvre l'heure de départ.
+      const shift = db.assignments.find(
+        (a) => a.vehicleId === trip.vehicleId && a.driverId === trip.driverId
+          && (a.status === "PENDING" || a.status === "IN_PROGRESS")
+          && new Date(a.startDatetime).getTime() <= now.getTime() && new Date(a.endDatetime).getTime() > now.getTime()
+      );
+      if (shift) {
+        shift.status = "IN_PROGRESS";
+        trip.assignmentId = shift.id;
+      }
       this.persist(db);
       return trip;
     }
@@ -1043,6 +1460,7 @@ export class MockApiProvider {
 
     if (pathname === "/api/v1/drivers") {
       assertMockPlanLimit(db, DEMO_MANAGER_ID, "driver");
+      if (!body.phone) throw new Error("Le téléphone du chauffeur est obligatoire : c'est le moyen de le joindre pendant une mission.");
       const firstName = String(body.firstName ?? "Nouveau");
       const lastName = String(body.lastName ?? "Conducteur");
       const userId = `d-${Date.now()}`;
@@ -1053,10 +1471,12 @@ export class MockApiProvider {
         firstName,
         lastName,
         email: body.email ? String(body.email) : `${firstName.toLowerCase()}.${lastName.toLowerCase()}@fleetman.cm`,
-        phone: body.phone ? String(body.phone) : "+237690000000",
+        phone: String(body.phone),
         username: `${firstName.toLowerCase()}.${lastName.toLowerCase()}`,
         licenceNumber: String(body.licenceNumber ?? `LIC-${Date.now().toString().slice(-6)}`),
         status: "ACTIVE",
+        contractStatus: "ACTIVE",
+        hireDate: body.hireDate ? String(body.hireDate) : localDate(Date.now()),
         assignedVehicleId: null,
         photoUrl: null,
       };
@@ -1072,10 +1492,8 @@ export class MockApiProvider {
       const start = new Date(startIso).getTime();
       const end = new Date(endIso).getTime();
       if (!(end > start)) throw new Error("La date de fin doit être postérieure à la date de début.");
-      if (vehicle?.status === "MAINTENANCE") throw new Error("Ce véhicule est en maintenance.");
-      if (db.drivers.find((d) => d.userId === body.driverId)?.status === "INACTIVE") {
-        throw new Error("Ce conducteur est inactif et ne peut pas être affecté.");
-      }
+      void vehicle;
+      assertMockCrewQualified(db, { vehicleId: String(body.vehicleId), driverId: String(body.driverId), start, end });
       const overlap = conflictMessage(
         findAssignmentConflict(db.assignments, db.trips, {
           vehicleId: String(body.vehicleId),
@@ -1094,13 +1512,9 @@ export class MockApiProvider {
         fleetId: String(body.fleetId ?? vehicle?.fleetId ?? "f1"),
         vehicleId: String(body.vehicleId),
         driverId: String(body.driverId),
-        missionId: body.missionId ? String(body.missionId) : null,
         startDatetime: startIso,
         endDatetime: endIso,
         status: "PENDING",
-        startLocation: body.startLocation ? String(body.startLocation) : null,
-        endLocation: body.endLocation ? String(body.endLocation) : null,
-        estimatedKm: body.estimatedKm != null ? Number(body.estimatedKm) : null,
         actualKm: null,
         notes: body.notes ? String(body.notes) : null,
         createdAt: new Date().toISOString(),
@@ -1108,6 +1522,46 @@ export class MockApiProvider {
       db.assignments.unshift(assignment);
       this.persist(db);
       return assignment;
+    }
+
+    const mgrStatus = pathname.match(/^\/api\/v1\/admin\/management\/managers\/([^/]+)\/(suspend|reactivate)$/);
+    if (mgrStatus) {
+      const mgr = db.fleetManagers.find((m) => m.id === mgrStatus[1]) as
+        | (typeof db.fleetManagers)[number] & { accountStatus?: string; suspensionReason?: string | null }
+        | undefined;
+      if (!mgr) throw new Error("Fleet Manager introuvable.");
+      if (mgr.accountStatus === "CLOSED") throw new Error("Ce compte gestionnaire est clôturé : il est conservé pour l'historique.");
+      if (mgrStatus[2] === "suspend") {
+        if (!body.reason) throw new Error("Indiquez le motif de la suspension.");
+        mgr.accountStatus = "SUSPENDED";
+        mgr.suspensionReason = String(body.reason);
+        mgr.isActive = false;
+      } else {
+        mgr.accountStatus = "ACTIVE";
+        mgr.suspensionReason = null;
+        mgr.isActive = true;
+      }
+      mgr.active = mgr.isActive;
+      this.persist(db);
+      return undefined;
+    }
+
+    if (pathname === "/api/v1/fleet-managers/me/subscription/checkout") {
+      return mockCheckout(db, String(body.planId ?? ""), body.billingCycle === "ANNUAL" ? "ANNUAL" : "MONTHLY", () => this.persist(db));
+    }
+    const orderAction = pathname.match(/^\/api\/v1\/fleet-managers\/me\/subscription\/orders\/([^/]+)\/(simulate-payment|cancel)$/);
+    if (orderAction) {
+      const order = (db.subscriptionOrders ?? []).find((o) => o.id === orderAction[1] && o.managerId === DEMO_MANAGER_ID);
+      if (!order) throw new Error("Commande d'abonnement introuvable.");
+      if (order.status === "PAID" && orderAction[2] === "simulate-payment") return order;
+      if (order.status !== "PENDING") throw new Error(`Cette commande ne peut plus être réglée (statut : ${order.status}).`);
+      if (orderAction[2] === "cancel") {
+        order.status = "CANCELLED";
+      } else {
+        applyMockPaidPeriod(db, order);
+      }
+      this.persist(db);
+      return order;
     }
 
     if (pathname === "/api/v1/admin/super/plans") {
@@ -1126,6 +1580,8 @@ export class MockApiProvider {
         isActive: true,
         createdAt: now,
         updatedAt: now,
+        sortOrder: Number(body.sortOrder ?? db.subscriptionPlans.length + 1),
+        recommended: body.recommended === true,
       };
       db.subscriptionPlans.push(plan);
       const customFeatures = Array.isArray(body.technicalFeatures) ? body.technicalFeatures : null;
@@ -1161,6 +1617,31 @@ export class MockApiProvider {
     await delay();
     const db = this.db();
     const { pathname } = parsePath(path);
+
+    const docUpdate = pathname.match(/^\/api\/v1\/documents\/([^/]+)$/);
+    if (docUpdate) {
+      const doc = [...db.vehicleDocuments, ...(db.driverDocuments ?? [])].find((d) => d.id === docUpdate[1]);
+      if (!doc) throw new Error("Document introuvable.");
+      Object.assign(doc, body);
+      this.persist(db);
+      return doc;
+    }
+
+    if (pathname === "/api/v1/organization/expense-policy") {
+      (db as MockDb & { expenseThreshold?: number }).expenseThreshold = Number(body.approvalThreshold ?? 100000);
+      this.persist(db);
+      return { approvalThreshold: Number(body.approvalThreshold ?? 100000) };
+    }
+    const receipt = pathname.match(/^\/api\/v1\/budget\/expenses\/([^/]+)\/receipt$/);
+    if (receipt) {
+      const exp = db.expenses.find((e) => e.id === receipt[1]);
+      if (!exp) throw new Error("Dépense introuvable");
+      exp.receiptUrl = String(body.fileUrl ?? "");
+      exp.receiptName = body.fileName ? String(body.fileName) : null;
+      exp.receiptMime = body.mimeType ? String(body.mimeType) : null;
+      this.persist(db);
+      return exp;
+    }
 
     if (pathname === "/api/v1/admin/super/settings/subscription-grace-days") {
       const days = Math.max(0, Math.min(365, Number(body.graceDays ?? 7)));
@@ -1254,7 +1735,16 @@ export class MockApiProvider {
         if (body.email != null) driver.email = String(body.email);
         if (body.phone != null) driver.phone = String(body.phone);
         if (body.licenceNumber != null) driver.licenceNumber = String(body.licenceNumber);
-        if (body.status != null) driver.status = String(body.status);
+        if (body.status === "LEFT" || body.status === "INACTIVE") {
+          driver.status = "LEFT";
+          driver.contractStatus = "LEFT";
+          driver.leftAt = localDate(Date.now());
+          driver.assignedVehicleId = null;
+        } else if (body.status === "ACTIVE") {
+          driver.status = "ACTIVE";
+          driver.contractStatus = "ACTIVE";
+          driver.leftAt = null;
+        }
         if (body.photoUrl !== undefined) driver.photoUrl = body.photoUrl ? String(body.photoUrl) : null;
         if (body.fleetId != null) driver.fleetId = String(body.fleetId);
       }
@@ -1265,7 +1755,33 @@ export class MockApiProvider {
     const vehicleId = idFromPath(pathname, "/api/v1/vehicles");
     if (vehicleId && !pathname.includes("/documents") && !pathname.includes("/gallery")) {
       const vehicle = db.vehicles.find((v) => v.id === vehicleId);
+      if (vehicle?.status === "RETIRED") {
+        throw new Error("Ce véhicule a été retiré du parc : il est conservé pour l'historique et ne peut plus être modifié ni engagé.");
+      }
       if (vehicle) {
+        if (body.status === "IMMOBILIZED" && !body.statusReason) {
+          throw new Error("Indiquez le motif de l'immobilisation (ex. assurance expirée, panne en attente de pièce).");
+        }
+        if (body.status != null && body.status !== vehicle.status && vehicle.status === "ON_TRIP") {
+          throw new Error("Le statut « en trajet » est géré par les trajets : il ne peut pas être modifié à la main pendant un trajet en cours.");
+        }
+        if (body.status != null && body.status !== vehicle.status) {
+          vehicle.lifecycle = {
+            statusReason: body.status === "AVAILABLE" ? null : body.statusReason ? String(body.statusReason) : null,
+            statusChangedAt: new Date().toISOString(),
+            retiredAt: null,
+            retirementType: null,
+            retirementReason: null,
+            salePrice: null,
+          };
+        }
+        if (body.vehicleTypeId != null) vehicle.vehicleTypeId = String(body.vehicleTypeId);
+        if (body.vehicleSerialNumber !== undefined) vehicle.vehicleSerialNumber = body.vehicleSerialNumber ? String(body.vehicleSerialNumber) : null;
+        if (body.tankCapacity !== undefined) vehicle.tankCapacity = body.tankCapacity != null ? Number(body.tankCapacity) : null;
+        if (body.totalSeatNumber !== undefined) vehicle.totalSeatNumber = body.totalSeatNumber != null ? Number(body.totalSeatNumber) : null;
+        if (body.averageFuelConsumption !== undefined) {
+          vehicle.averageFuelConsumption = body.averageFuelConsumption != null ? Number(body.averageFuelConsumption) : null;
+        }
         if (body.licensePlate != null) vehicle.licensePlate = String(body.licensePlate);
         if (body.brand != null) vehicle.brand = String(body.brand);
         if (body.model != null) vehicle.model = String(body.model);
@@ -1292,8 +1808,17 @@ export class MockApiProvider {
           monthlyPrice: body.monthlyPrice ?? plan.monthlyPrice,
           annualPrice: body.annualPrice ?? plan.annualPrice,
           features: body.features ?? plan.features,
+          sortOrder: body.sortOrder ?? plan.sortOrder,
+          recommended: body.recommended ?? plan.recommended,
           updatedAt: new Date().toISOString(),
         });
+        if (Array.isArray(body.technicalFeatures)) {
+          db.planFeatures[plan.id] = (body.technicalFeatures as Array<{ key?: string; label?: string; enabled?: boolean }>).map((f) => ({
+            key: String(f.key ?? ""),
+            label: String(f.label ?? f.key ?? ""),
+            enabled: f.enabled === true,
+          }));
+        }
       }
       this.persist(db);
       return plan;
@@ -1335,6 +1860,19 @@ export class MockApiProvider {
     await delay();
     const db = this.db();
     const { pathname } = parsePath(path);
+
+    const assignmentStatus = pathname.match(/^\/api\/v1\/assignments\/([^/]+)\/status$/);
+    if (assignmentStatus) {
+      const assignment = db.assignments.find((x) => x.id === assignmentStatus[1]);
+      if (!assignment) throw new Error("Affectation introuvable.");
+      const status = String(body?.status ?? "");
+      if (status !== "NO_SHOW" && status !== "CANCELLED") {
+        throw new Error("Seuls NO_SHOW et CANCELLED sont manuels.");
+      }
+      assignment.status = status;
+      this.persist(db);
+      return assignment;
+    }
 
     const toggleMgr = pathname.match(/^\/api\/v1\/admin\/management\/managers\/([^/]+)\/toggle$/);
     if (toggleMgr) {
@@ -1391,6 +1929,16 @@ export class MockApiProvider {
     const approveExpense = pathname.match(/^\/api\/v1\/budget\/expenses\/([^/]+)\/approve$/);
     if (approveExpense) {
       const exp = db.expenses.find((e) => e.id === approveExpense[1]);
+      const actor = getCurrentUser();
+      if (exp && exp.sourceType === "MANUAL" && !exp.receiptUrl) {
+        throw new Error("Joignez le justificatif (photo du ticket, avis d'amende, facture) avant d'approuver cette dépense.");
+      }
+      if (exp && actor?.id && exp.createdBy === actor.id) {
+        throw new Error("Vous ne pouvez pas valider une dépense que vous avez saisie vous-même.");
+      }
+      if (exp && exp.approvalLevel === "ADMIN" && !actor?.roles?.includes("FLEET_ADMIN")) {
+        throw new Error("Cette dépense doit être validée par l'administrateur de l'entreprise.");
+      }
       if (exp) {
         exp.status = "APPROVED";
         exp.validatedAt = new Date().toISOString();
@@ -1463,9 +2011,13 @@ export class MockApiProvider {
     if (approveSub) {
       const pending = db.pendingSubscriptions.find((s) => s.id === approveSub[1]);
       if (pending) {
-        const plan = body?.planId
-          ? db.subscriptionPlans.find((p) => p.id === String(body.planId))
-          : null;
+        // Plan choisi, sinon celui demandé, sinon le premier plan gratuit (comme le backend).
+        const active = db.subscriptionPlans.filter((p) => p.isActive);
+        const plan =
+          active.find((p) => p.id === String(body?.planId ?? "")) ??
+          active.find((p) => p.id === pending.requestedPlanId) ??
+          active.filter((p) => !p.monthlyPrice).sort((x, y) => (x.sortOrder ?? 0) - (y.sortOrder ?? 0))[0] ??
+          null;
         db.subscriptionHistory.unshift({
           id: `sub-hist-${Date.now()}`,
           username: pending.username,
@@ -1479,16 +2031,20 @@ export class MockApiProvider {
           planName: plan?.name ?? null,
           processedBy: "Super Admin",
         });
-        if (body?.planId) {
+        if (plan) {
+          const free = !plan.monthlyPrice;
+          const cycle = body?.billingCycle === "ANNUAL" && plan.annualPrice != null ? "ANNUAL" : "MONTHLY";
           const start = new Date();
           const end = new Date(start);
-          end.setFullYear(end.getFullYear() + 1);
+          if (cycle === "ANNUAL") end.setFullYear(end.getFullYear() + 1);
+          else end.setMonth(end.getMonth() + 1);
           const newManagerId = `user-mgr-${Date.now()}`;
           db.managerSubscriptions[newManagerId] = {
-            planId: String(body.planId),
+            planId: plan.id,
             subscriptionStatus: "ACTIVE",
             subscriptionStart: start.toISOString().slice(0, 10),
-            subscriptionEnd: end.toISOString().slice(0, 10),
+            subscriptionEnd: free ? null : end.toISOString().slice(0, 10),
+            billingCycle: free ? null : cycle,
           };
         }
       }
@@ -1562,9 +2118,7 @@ export class MockApiProvider {
       const trip = db.trips.find((t) => t.id === updateTrip);
       if (trip) {
         if (body?.missionObject != null) trip.missionObject = String(body.missionObject);
-        if (body?.missionCost != null) {
-          trip.missionCost = assertFiniteNumber(body.missionCost, "Coût mission", { min: 0 });
-        }
+        if (body?.destinationLocation) trip.destinationLocation = String(body.destinationLocation);
         if (body?.departureLocation != null) trip.departureLocation = String(body.departureLocation);
       }
       this.persist(db);
@@ -1615,6 +2169,14 @@ export class MockApiProvider {
     const db = this.db();
     const { pathname } = parsePath(path);
 
+    const docArchive = pathname.match(/^\/api\/v1\/documents\/([^/]+)$/);
+    if (docArchive) {
+      db.vehicleDocuments = db.vehicleDocuments.filter((d) => d.id !== docArchive[1]);
+      db.driverDocuments = (db.driverDocuments ?? []).filter((d) => d.id !== docArchive[1]);
+      this.persist(db);
+      return undefined;
+    }
+
     const tripId = idFromPath(pathname, "/api/v1/trips");
     if (tripId) {
       db.trips = db.trips.filter((t) => t.id !== tripId);
@@ -1624,6 +2186,16 @@ export class MockApiProvider {
 
     const vehicleId = idFromPath(pathname, "/api/v1/vehicles");
     if (vehicleId && !pathname.includes("/documents")) {
+      // Un véhicule qui a roulé se retire du parc (historique conservé), il ne se supprime pas.
+      const used =
+        db.trips.some((t) => t.vehicleId === vehicleId) ||
+        db.assignments.some((a) => a.vehicleId === vehicleId) ||
+        db.fuelRecharges.some((f) => f.vehicleId === vehicleId) ||
+        db.maintenances.some((m) => m.vehicleId === vehicleId) ||
+        db.incidents.some((i) => i.vehicleId === vehicleId);
+      if (used) {
+        throw new Error("Ce véhicule a déjà un historique (trajets, carburant, dépenses ou maintenance) : retirez-le du parc (vente, réforme…) au lieu de le supprimer.");
+      }
       db.vehicles = db.vehicles.filter((v) => v.id !== vehicleId);
       db.drivers.forEach((d) => {
         if (d.assignedVehicleId === vehicleId) d.assignedVehicleId = null;

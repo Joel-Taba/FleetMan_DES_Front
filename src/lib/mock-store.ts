@@ -26,6 +26,7 @@ import type {
   VehicleDocumentResponse,
   DriverDocumentResponse,
   ManagerSubscriptionResponse,
+  DriverAbsence,
 } from "@/lib/api/types/manager";
 import type { GeofenceZone } from "@/lib/api/manager";
 import {
@@ -67,6 +68,8 @@ export type SubscriptionPlanRecord = {
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
+  sortOrder?: number;
+  recommended?: boolean;
 };
 
 export type PendingSubscriptionRecord = {
@@ -121,7 +124,29 @@ export type ManagerSubscriptionRecord = {
   planId: string;
   subscriptionStatus: string;
   subscriptionStart: string;
-  subscriptionEnd: string;
+  /** null : plan gratuit, sans date de fin. */
+  subscriptionEnd: string | null;
+  billingCycle?: "MONTHLY" | "ANNUAL" | null;
+};
+
+/** Commande d'abonnement (mode démo : paiement toujours simulé). */
+export type SubscriptionOrderRecord = {
+  id: string;
+  managerId: string;
+  planId: string;
+  planName: string;
+  billingCycle: "MONTHLY" | "ANNUAL" | null;
+  amount: number;
+  currency: string;
+  status: "PENDING" | "PAID" | "FAILED" | "CANCELLED";
+  paymentProvider: string | null;
+  paymentReference: string | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+  createdAt: string;
+  paidAt: string | null;
+  paymentInstructions: string | null;
+  simulation: boolean;
 };
 
 function subscriptionYearDates() {
@@ -134,28 +159,30 @@ function subscriptionYearDates() {
   };
 }
 
+/** Palier de chaque plan du catalogue démo (fonctionnalités cumulatives, comme le backend). */
+const PLAN_TIER: Record<string, number> = {
+  "plan-free": 1,
+  "plan-essentiel": 2,
+  "plan-legacy": 2,
+  "plan-pro": 3,
+  "plan-enterprise": 4,
+};
+const FEATURE_TIER: Record<PlanFeatureKey, number> = {
+  TRIPS: 1, DOCUMENTS: 1, SCHEDULES: 1, ASSIGNMENTS: 1,
+  OPERATIONS: 2,
+  KPI_REPORTS: 3, GEOFENCING: 3, ALERTS: 3, SCORING: 3,
+  API_ACCESS: 4,
+};
+
 export function enabledFeaturesForPlan(planId: string): PlanFeatureRecord[] {
-  const starter = new Set<PlanFeatureKey>([
-    "TRIPS",
-    "DOCUMENTS",
-    "SCHEDULES",
-    "ASSIGNMENTS",
-    "OPERATIONS",
-  ]);
-  const free = new Set<PlanFeatureKey>([
-    "TRIPS",
-    "DOCUMENTS",
-    "SCHEDULES",
-    "ASSIGNMENTS",
-  ]);
-  const proDisabled = new Set<PlanFeatureKey>(["API_ACCESS"]);
-  return PLAN_FEATURE_KEYS.map((key) => {
-    let enabled = true;
-    if (planId === "plan-free") enabled = free.has(key);
-    else if (planId === "plan-starter" || planId === "plan-legacy") enabled = starter.has(key);
-    else if (planId === "plan-pro") enabled = !proDisabled.has(key);
-    return { key, label: FEATURE_LABELS[key], enabled };
-  });
+  const tier = PLAN_TIER[planId] ?? 4;
+  return PLAN_FEATURE_KEYS.map((key) => ({ key, label: FEATURE_LABELS[key], enabled: FEATURE_TIER[key] <= tier }));
+}
+
+/** Plan enrichi des fonctionnalités activées (comme la réponse du backend). */
+export function planWithFeatures(db: MockDatabase, plan: SubscriptionPlanRecord) {
+  const features = db.planFeatures?.[plan.id] ?? enabledFeaturesForPlan(plan.id);
+  return { ...plan, includedFeatures: features.filter((f) => f.enabled).map((f) => f.key), free: !plan.monthlyPrice };
 }
 
 function seedPlanFeatures(plans: SubscriptionPlanRecord[]): Record<string, PlanFeatureRecord[]> {
@@ -186,6 +213,7 @@ export type MockDatabase = {
   subscriptionPlans: SubscriptionPlanRecord[];
   planFeatures: Record<string, PlanFeatureRecord[]>;
   managerSubscriptions: Record<string, ManagerSubscriptionRecord>;
+  subscriptionOrders?: SubscriptionOrderRecord[];
   pendingSubscriptions: PendingSubscriptionRecord[];
   subscriptionHistory: SubscriptionHistoryRecord[];
   subscriptionDocuments: Record<string, SubscriptionDocumentRecord[]>;
@@ -194,6 +222,7 @@ export type MockDatabase = {
   expenses: ExpenseResponse[];
   vehicleDocuments: VehicleDocumentResponse[];
   driverDocuments: DriverDocumentResponse[];
+  driverAbsences?: DriverAbsence[];
 };
 
 export const DEMO_MANAGER_ID = "user-mgr-001";
@@ -403,11 +432,11 @@ export function createDefaultMockDatabase(): MockDatabase {
   ];
 
   const trips: ApiTrip[] = [
-    { id: "t1", vehicleId: "v1", driverId: "user-driver-001", fleetId: "f1", status: "DEPARTED", startDate: dateOnly(0), startTime: "08:15:00", endDate: null, endTime: null, distanceKm: null, durationMinutes: null, tripCode: "TRJ-2026-0001", departureKmIndex: 87200, departureFuelIndex: 68, departureLocation: "Yaoundé", departureLat: 3.848, departureLng: 11.502, missionObject: "Livraison Mbalmayo", missionCost: 85000, missionCostCurrency: "XAF", details: [{ id: "td1", itemType: "CARGO", description: "Matériaux", quantity: 12, departureQuantity: 12 }] },
-    { id: "t2", vehicleId: "v6", driverId: "d4", fleetId: "f2", status: "DEPARTED", startDate: dateOnly(0), startTime: "09:00:00", endDate: null, endTime: null, distanceKm: null, durationMinutes: null, tripCode: "TRJ-2026-0002", departureKmIndex: 45100, departureFuelIndex: 42, departureLocation: "Douala", departureLat: 4.051, departureLng: 9.768, missionObject: "Approvisionnement Kribi", missionCost: 110000, missionCostCurrency: "XAF" },
-    { id: "t3", vehicleId: "v11", driverId: "d6", fleetId: "f2", status: "RETURNING", startDate: dateOnly(0), startTime: "07:30:00", endDate: null, endTime: null, distanceKm: null, durationMinutes: null, tripCode: "TRJ-2026-0003", departureKmIndex: 120500, departureFuelIndex: 55, departureLocation: "Yaoundé", departureLat: 3.848, departureLng: 11.502, missionObject: "Transport marchandises Douala", missionCost: 120000, missionCostCurrency: "XAF" },
-    { id: "t9", vehicleId: "v8", driverId: "d5", fleetId: "f3", status: "DEPARTED", startDate: dateOnly(-1), startTime: "06:45:00", endDate: null, endTime: null, distanceKm: null, durationMinutes: null, tripCode: "TRJ-2026-0009", departureKmIndex: 28800, departureFuelIndex: 72, departureLocation: "Douala", departureLat: 4.051, departureLng: 9.768, missionObject: "Livraison Kribi", missionCost: 95000, missionCostCurrency: "XAF" },
-    { id: "t10", vehicleId: "v5", driverId: "d3", fleetId: "f1", status: "RETURNING", startDate: dateOnly(0), startTime: "06:00:00", endDate: null, endTime: null, distanceKm: null, durationMinutes: null, tripCode: "TRJ-2026-0010", departureKmIndex: 65200, departureFuelIndex: 58, departureLocation: "Yaoundé", departureLat: 3.848, departureLng: 11.502, missionObject: "Course Obala", missionCost: 45000, missionCostCurrency: "XAF" },
+    { id: "t1", vehicleId: "v1", driverId: "user-driver-001", fleetId: "f1", status: "DEPARTED", startDate: dateOnly(0), startTime: "08:15:00", endDate: null, endTime: null, distanceKm: null, durationMinutes: null, tripCode: "TRJ-2026-0001", departureKmIndex: 87200, departureFuelIndex: 68, departureLocation: "Yaoundé", departureLat: 3.848, departureLng: 11.502, missionObject: "Livraison Mbalmayo", destinationLocation: "Mbalmayo", details: [{ id: "td1", itemType: "CARGO", description: "Matériaux", quantity: 12, departureQuantity: 12 }] },
+    { id: "t2", vehicleId: "v6", driverId: "d4", fleetId: "f2", status: "DEPARTED", startDate: dateOnly(0), startTime: "09:00:00", endDate: null, endTime: null, distanceKm: null, durationMinutes: null, tripCode: "TRJ-2026-0002", departureKmIndex: 45100, departureFuelIndex: 42, departureLocation: "Douala", departureLat: 4.051, departureLng: 9.768, missionObject: "Approvisionnement Kribi", destinationLocation: "Kribi" },
+    { id: "t3", vehicleId: "v11", driverId: "d6", fleetId: "f2", status: "ARRIVED", startDate: dateOnly(0), startTime: "07:30:00", endDate: null, endTime: null, distanceKm: null, durationMinutes: null, tripCode: "TRJ-2026-0003", departureKmIndex: 120500, departureFuelIndex: 55, departureLocation: "Yaoundé", departureLat: 3.848, departureLng: 11.502, missionObject: "Transport marchandises Douala", destinationLocation: "Douala" },
+    { id: "t9", vehicleId: "v8", driverId: "d5", fleetId: "f3", status: "DEPARTED", startDate: dateOnly(-1), startTime: "06:45:00", endDate: null, endTime: null, distanceKm: null, durationMinutes: null, tripCode: "TRJ-2026-0009", departureKmIndex: 28800, departureFuelIndex: 72, departureLocation: "Douala", departureLat: 4.051, departureLng: 9.768, missionObject: "Livraison Kribi", destinationLocation: "Kribi" },
+    { id: "t10", vehicleId: "v5", driverId: "d3", fleetId: "f1", status: "ARRIVED", startDate: dateOnly(0), startTime: "06:00:00", endDate: null, endTime: null, distanceKm: null, durationMinutes: null, tripCode: "TRJ-2026-0010", departureKmIndex: 65200, departureFuelIndex: 58, departureLocation: "Yaoundé", departureLat: 3.848, departureLng: 11.502, missionObject: "Course Obala", destinationLocation: "Obala" },
     { id: "t4", vehicleId: "v1", driverId: "user-driver-001", status: "COMPLETED", startDate: dateOnly(-1), startTime: "08:00:00", endDate: dateOnly(-1), endTime: "12:40:00", distanceKm: 124, computedDistanceKm: 124, durationMinutes: 265, tripCode: "TRJ-2026-0004", departureKmIndex: 87200, returnKmIndex: 87324 },
     { id: "t5", vehicleId: "v5", driverId: "d3", status: "COMPLETED", startDate: dateOnly(-2), startTime: "14:00:00", endDate: dateOnly(-2), endTime: "18:30:00", distanceKm: 89, computedDistanceKm: 89, durationMinutes: 270, tripCode: "TRJ-2026-0005", departureKmIndex: 65200, returnKmIndex: 65289 },
     { id: "t6", vehicleId: "v2", driverId: "d8", status: "CANCELLED", startDate: dateOnly(-3), startTime: "09:00:00", endDate: dateOnly(-3), endTime: "09:15:00", distanceKm: 0, durationMinutes: 15, tripCode: "TRJ-2026-0006" },
@@ -422,12 +451,12 @@ export function createDefaultMockDatabase(): MockDatabase {
   ];
 
   const assignments: AssignmentResponse[] = [
-    { id: "a1", scheduleId: "s1", fleetId: "f1", vehicleId: "v1", driverId: "user-driver-001", missionId: null, startDatetime: isoDaysAgo(0, 8), endDatetime: isoDaysAgo(0, 12), status: "IN_PROGRESS", startLocation: "Yaoundé", endLocation: "Mbalmayo", estimatedKm: 130, actualKm: null, notes: null, createdAt: isoDaysAgo(3) },
-    { id: "a2", scheduleId: "s1", fleetId: "f2", vehicleId: "v6", driverId: "d4", missionId: null, startDatetime: isoDaysAgo(0, 9), endDatetime: isoDaysAgo(0, 17), status: "IN_PROGRESS", startLocation: "Douala", endLocation: "Kribi", estimatedKm: 180, actualKm: null, notes: null, createdAt: isoDaysAgo(3) },
-    { id: "a3", scheduleId: "s1", fleetId: "f1", vehicleId: "v5", driverId: "d3", missionId: null, startDatetime: isoDaysAgo(1, 8), endDatetime: isoDaysAgo(1, 12), status: "COMPLETED", startLocation: "Yaoundé", endLocation: "Obala", estimatedKm: 60, actualKm: 58, notes: null, createdAt: isoDaysAgo(4) },
-    { id: "a4", scheduleId: "s1", fleetId: "f1", vehicleId: "v1", driverId: "user-driver-001", missionId: null, startDatetime: isoDaysAgo(-1, 13), endDatetime: isoDaysAgo(-1, 17), status: "PENDING", startLocation: "Yaoundé", endLocation: "Edéa", estimatedKm: 200, actualKm: null, notes: null, createdAt: isoDaysAgo(2) },
-    { id: "a5", scheduleId: "s2", fleetId: "f3", vehicleId: "v8", driverId: "d5", missionId: null, startDatetime: isoDaysAgo(2, 14), endDatetime: isoDaysAgo(2, 18), status: "COMPLETED", startLocation: "Douala", endLocation: "Limbe", estimatedKm: 90, actualKm: 92, notes: null, createdAt: isoDaysAgo(10) },
-    { id: "a6", scheduleId: "s3", fleetId: "f2", vehicleId: "v7", driverId: "d8", missionId: null, startDatetime: isoDaysAgo(-2, 7), endDatetime: isoDaysAgo(-2, 15), status: "PENDING", startLocation: "Douala", endLocation: "Garoua", estimatedKm: 900, actualKm: null, notes: null, createdAt: isoDaysAgo(1) },
+    { id: "a1", scheduleId: "s1", fleetId: "f1", vehicleId: "v1", driverId: "user-driver-001", startDatetime: isoDaysAgo(0, 8), endDatetime: isoDaysAgo(0, 12), status: "IN_PROGRESS", actualKm: null, notes: null, createdAt: isoDaysAgo(3) },
+    { id: "a2", scheduleId: "s1", fleetId: "f2", vehicleId: "v6", driverId: "d4", startDatetime: isoDaysAgo(0, 9), endDatetime: isoDaysAgo(0, 17), status: "IN_PROGRESS", actualKm: null, notes: null, createdAt: isoDaysAgo(3) },
+    { id: "a3", scheduleId: "s1", fleetId: "f1", vehicleId: "v5", driverId: "d3", startDatetime: isoDaysAgo(1, 8), endDatetime: isoDaysAgo(1, 12), status: "COMPLETED", actualKm: 58, notes: null, createdAt: isoDaysAgo(4) },
+    { id: "a4", scheduleId: "s1", fleetId: "f1", vehicleId: "v1", driverId: "user-driver-001", startDatetime: isoDaysAgo(-1, 13), endDatetime: isoDaysAgo(-1, 17), status: "PENDING", actualKm: null, notes: null, createdAt: isoDaysAgo(2) },
+    { id: "a5", scheduleId: "s2", fleetId: "f3", vehicleId: "v8", driverId: "d5", startDatetime: isoDaysAgo(2, 14), endDatetime: isoDaysAgo(2, 18), status: "COMPLETED", actualKm: 92, notes: null, createdAt: isoDaysAgo(10) },
+    { id: "a6", scheduleId: "s3", fleetId: "f2", vehicleId: "v7", driverId: "d8", startDatetime: isoDaysAgo(-2, 7), endDatetime: isoDaysAgo(-2, 15), status: "PENDING", actualKm: null, notes: null, createdAt: isoDaysAgo(1) },
   ];
 
   const incidents: IncidentResponse[] = [
@@ -500,30 +529,16 @@ export function createDefaultMockDatabase(): MockDatabase {
   };
 
   const subscriptionPlans: SubscriptionPlanRecord[] = [
-    {
-      id: "plan-free",
-      name: "Gratuit",
-      description: "Découvrez FleetMan sans engagement — idéal pour attirer et convertir vos premiers clients",
-      maxFleets: 1,
-      maxVehicles: 5,
-      maxDrivers: 5,
-      monthlyPrice: 0,
-      annualPrice: null,
-      currency: "XAF",
-      features: "Jusqu'à 5 véhicules,Trajets & conducteurs,Documents & plannings,Support par email",
-      isActive: true,
-      createdAt: isoDaysAgo(90),
-      updatedAt: isoDaysAgo(10),
-    },
-    { id: "plan-starter", name: "Starter", description: "Pour les petites flottes", maxFleets: 3, maxVehicles: 50, maxDrivers: 30, monthlyPrice: 25000, annualPrice: 250000, currency: "XAF", features: "Trajets,Documents,Plannings,Affectations,Opérations terrain", isActive: true, createdAt: isoDaysAgo(90), updatedAt: isoDaysAgo(10) },
-    { id: "plan-pro", name: "Pro", description: "Flottes en croissance", maxFleets: 5, maxVehicles: 50, maxDrivers: 80, monthlyPrice: 75000, annualPrice: 750000, currency: "XAF", features: "Géofencing,Alertes avancées,Rapports PDF,Support prioritaire", isActive: true, createdAt: isoDaysAgo(90), updatedAt: isoDaysAgo(10) },
-    { id: "plan-enterprise", name: "Enterprise", description: "Grandes organisations", maxFleets: 999, maxVehicles: 999, maxDrivers: 999, monthlyPrice: 200000, annualPrice: 2000000, currency: "XAF", features: "API illimitée,SLA 99.9%,Account manager dédié", isActive: true, createdAt: isoDaysAgo(90), updatedAt: isoDaysAgo(10) },
-    { id: "plan-legacy", name: "Legacy", description: "Ancien plan — désactivé", maxFleets: 2, maxVehicles: 20, maxDrivers: 30, monthlyPrice: 40000, annualPrice: null, currency: "XAF", features: "Fonctionnalités limitées", isActive: false, createdAt: isoDaysAgo(200), updatedAt: isoDaysAgo(30) },
+    { id: "plan-free", name: "Découverte", description: "Pour démarrer gratuitement avec une petite flotte", maxFleets: 1, maxVehicles: 3, maxDrivers: 5, monthlyPrice: 0, annualPrice: null, currency: "XAF", features: "Affectations, Documents, Plannings, Trajets", isActive: true, createdAt: isoDaysAgo(90), updatedAt: isoDaysAgo(10), sortOrder: 1, recommended: false },
+    { id: "plan-essentiel", name: "Essentiel", description: "Pour les petites entreprises qui suivent leurs opérations terrain", maxFleets: 2, maxVehicles: 15, maxDrivers: 30, monthlyPrice: 15000, annualPrice: 150000, currency: "XAF", features: "Affectations, Documents, Opérations terrain, Plannings, Trajets", isActive: true, createdAt: isoDaysAgo(90), updatedAt: isoDaysAgo(10), sortOrder: 2, recommended: false },
+    { id: "plan-pro", name: "Pro", description: "Pour les PME qui pilotent leur flotte par les indicateurs", maxFleets: 5, maxVehicles: 50, maxDrivers: 100, monthlyPrice: 45000, annualPrice: 450000, currency: "XAF", features: "Affectations, Alertes, Documents, Géofencing, KPI & Rapports, Opérations terrain, Plannings, Scoring conducteur, Trajets", isActive: true, createdAt: isoDaysAgo(90), updatedAt: isoDaysAgo(10), sortOrder: 3, recommended: true },
+    { id: "plan-enterprise", name: "Entreprise", description: "Pour les grandes flottes, sans limite et avec accès API", maxFleets: 0, maxVehicles: 0, maxDrivers: 0, monthlyPrice: 120000, annualPrice: 1200000, currency: "XAF", features: "Accès API, Affectations, Alertes, Documents, Géofencing, KPI & Rapports, Opérations terrain, Plannings, Scoring conducteur, Trajets", isActive: true, createdAt: isoDaysAgo(90), updatedAt: isoDaysAgo(10), sortOrder: 4, recommended: false },
+    { id: "plan-legacy", name: "Legacy", description: "Ancien plan — désactivé", maxFleets: 2, maxVehicles: 20, maxDrivers: 30, monthlyPrice: 40000, annualPrice: null, currency: "XAF", features: "Fonctionnalités limitées", isActive: false, createdAt: isoDaysAgo(200), updatedAt: isoDaysAgo(30), sortOrder: 9, recommended: false },
   ];
 
   const pendingSubscriptions: PendingSubscriptionRecord[] = [
     { id: "sub-pending-joel", username: "joel.taba", email: "joeltaba4@gmail.com", firstName: "Joël", lastName: "Taba", companyName: "Taba Logistics", createdAt: isoDaysAgo(0), phone: "+237690112233", requestedPlanId: "plan-pro" },
-    { id: "sub-pending-1", username: "jean.kouam", email: "jean.kouam@express.cm", firstName: "Jean", lastName: "Kouam", companyName: "Express Logistics", createdAt: isoDaysAgo(2), phone: "+237699887766", requestedPlanId: "plan-starter" },
+    { id: "sub-pending-1", username: "jean.kouam", email: "jean.kouam@express.cm", firstName: "Jean", lastName: "Kouam", companyName: "Express Logistics", createdAt: isoDaysAgo(2), phone: "+237699887766", requestedPlanId: "plan-essentiel" },
     { id: "sub-pending-2", username: "sophie.mballa", email: "sophie.m@logistics.cm", firstName: "Sophie", lastName: "Mballa", companyName: "Mballa Transport", createdAt: isoDaysAgo(1), phone: "+237677445522", requestedPlanId: "plan-pro" },
   ];
 
@@ -589,13 +604,15 @@ export function createDefaultMockDatabase(): MockDatabase {
   const subDates = subscriptionYearDates();
   const managerSubscriptions: Record<string, ManagerSubscriptionRecord> = {
     [DEMO_MANAGER_ID]: {
-      planId: "plan-starter",
+      planId: "plan-pro",
       subscriptionStatus: "ACTIVE",
+      billingCycle: "ANNUAL",
       ...subDates,
     },
     "user-mgr-002": {
       planId: "plan-pro",
       subscriptionStatus: "ACTIVE",
+      billingCycle: "ANNUAL",
       ...subDates,
     },
   };
@@ -709,6 +726,15 @@ export function ensureMockDatabaseSeeded(): MockDatabase {
  * Les éléments en conflit sont annulés ; le statut ON_TRIP suit les trajets en cours.
  * @returns true si la base a été modifiée
  */
+const EMPTY_LIFECYCLE = {
+  statusReason: null,
+  statusChangedAt: null,
+  retiredAt: null,
+  retirementType: null,
+  retirementReason: null,
+  salePrice: null,
+};
+
 export function normalizeMockScheduling(db: MockDatabase): boolean {
   let changed = false;
   const set = <T extends { status: string }>(item: T, status: string) => {
@@ -717,13 +743,57 @@ export function normalizeMockScheduling(db: MockDatabase): boolean {
       changed = true;
     }
   };
-  const VEHICLE: Record<string, string> = { OUT_OF_SERVICE: "MAINTENANCE", IN_USE: "ON_TRIP", IN_MAINTENANCE: "MAINTENANCE" };
-  const DRIVER: Record<string, string> = { ON_LEAVE: "INACTIVE", OFF_DUTY: "INACTIVE", AVAILABLE: "ACTIVE", ON_TRIP: "ACTIVE" };
+  // Cycle de vie (migration backend 055) : hors service = immobilisé, inactif = parti.
+  const VEHICLE: Record<string, string> = { OUT_OF_SERVICE: "IMMOBILIZED", IN_USE: "ON_TRIP", IN_MAINTENANCE: "MAINTENANCE" };
+  const DRIVER: Record<string, string> = { INACTIVE: "LEFT", ON_LEAVE: "ACTIVE", OFF_DUTY: "ACTIVE", AVAILABLE: "ACTIVE", ON_TRIP: "ACTIVE" };
   const ASSIGNMENT: Record<string, string> = { PLANNED: "PENDING", CONFLICT: "PENDING", ACTIVE: "IN_PROGRESS" };
   const SCHEDULE: Record<string, string> = { ACTIVE: "PUBLISHED" };
   const INCIDENT: Record<string, string> = { IN_PROGRESS: "UNDER_INVESTIGATION", OPEN: "REPORTED" };
   db.vehicles.forEach((v) => VEHICLE[v.status] && set(v, VEHICLE[v.status]));
-  db.drivers.forEach((d) => DRIVER[d.status] && set(d, DRIVER[d.status]));
+  db.drivers.forEach((d) => {
+    if (DRIVER[d.status]) set(d, DRIVER[d.status]);
+    if (d.status === "LEFT" && (d.assignedVehicleId || !d.leftAt)) {
+      d.assignedVehicleId = null;
+      d.leftAt = d.leftAt ?? new Date().toISOString().slice(0, 10);
+      changed = true;
+    }
+    if (!d.contractStatus) {
+      d.contractStatus = d.status === "LEFT" ? "LEFT" : "ACTIVE";
+      changed = true;
+    }
+  });
+  db.vehicles.forEach((v) => {
+    if (v.status === "IMMOBILIZED" && !v.lifecycle?.statusReason) {
+      v.lifecycle = { ...(v.lifecycle ?? EMPTY_LIFECYCLE), statusReason: "Hors service (données de démonstration)" };
+      changed = true;
+    }
+  });
+  // Pièces obligatoires des véhicules de démo (assurance, visite technique, carte grise) :
+  // ajoutées quand elles manquent, sauf pour AB-789-YA (v4) qui illustre un véhicule non conforme.
+  const REQUIRED = ["INSURANCE", "TECHNICAL_CONTROL", "REGISTRATION"];
+  db.vehicles.forEach((v) => {
+    if (v.id === "v4") return;
+    REQUIRED.forEach((docType) => {
+      if (db.vehicleDocuments.some((d) => d.vehicleId === v.id && d.docType === docType)) return;
+      const expiry = new Date(Date.now() + 200 * 86400000).toISOString().slice(0, 10);
+      db.vehicleDocuments.push({
+        id: `vd-${v.id}-${docType.toLowerCase()}`,
+        vehicleId: v.id,
+        docType,
+        docNumber: `${docType.slice(0, 3)}-${v.licensePlate}`,
+        issuer: null,
+        issueDate: null,
+        expiryDate: docType === "REGISTRATION" ? null : expiry,
+        fileUrl: "",
+        status: "VALID",
+        daysUntilExpiry: 200,
+        notes: "Document de démonstration",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      });
+      changed = true;
+    });
+  });
   db.assignments.forEach((a) => ASSIGNMENT[a.status] && set(a, ASSIGNMENT[a.status]));
   db.schedules.forEach((sc) => SCHEDULE[sc.status] && set(sc, SCHEDULE[sc.status]));
   db.incidents.forEach((i) => INCIDENT[i.status] && set(i, INCIDENT[i.status]));
@@ -750,7 +820,8 @@ export function normalizeMockScheduling(db: MockDatabase): boolean {
   for (const t of openTrips) {
     const vehicle = vehicleById.get(t.vehicleId);
     const driver = driverById.get(t.driverId);
-    const unusable = vehicle?.status === "MAINTENANCE" || driver?.status === "INACTIVE";
+    const unusable =
+      (!!vehicle && vehicle.status !== "AVAILABLE" && vehicle.status !== "ON_TRIP") || driver?.status === "LEFT";
     const conflict = findTripConflict(kept, [], { vehicleId: t.vehicleId, driverId: t.driverId, slot: tripSlot(t) });
     if (unusable || conflict) {
       set(t, "CANCELLED");
@@ -842,6 +913,17 @@ function migrateMockDatabase(db: MockDatabase): MockDatabase {
     db.expenses = defaults.expenses;
     changed = true;
   }
+  // Ancien catalogue (Gratuit / Starter / Pro / Enterprise) : remplacé par les 4 paliers.
+  if (!db.subscriptionPlans?.some((p) => p.id === "plan-essentiel")) {
+    db.subscriptionPlans = defaults.subscriptionPlans;
+    db.planFeatures = defaults.planFeatures;
+    for (const sub of Object.values(db.managerSubscriptions ?? {})) {
+      if (sub.planId === "plan-starter") sub.planId = "plan-essentiel";
+      sub.billingCycle = sub.planId === "plan-free" ? null : sub.billingCycle ?? "ANNUAL";
+    }
+    if (db.managerSubscriptions?.[DEMO_MANAGER_ID]) db.managerSubscriptions[DEMO_MANAGER_ID].planId = "plan-pro";
+    changed = true;
+  }
   if (!db.planFeatures || Object.keys(db.planFeatures).length === 0) {
     db.planFeatures = defaults.planFeatures;
     changed = true;
@@ -921,7 +1003,7 @@ function migrateMockDatabase(db: MockDatabase): MockDatabase {
     }
   }
 
-  const openStatuses = new Set(["DEPARTED", "RETURNING"]);
+  const openStatuses = new Set(["DEPARTED", "ARRIVED"]);
   const demoOpenTripIds = new Set(["t1", "t2", "t3", "t9", "t10"]);
   const seedOpenTrips = defaults.trips.filter((t) => openStatuses.has(t.status));
   const openCount = db.trips.filter((t) => openStatuses.has(t.status)).length;
@@ -1031,9 +1113,8 @@ function backfillTripRequiredFields(db: MockDatabase): boolean {
       trip.missionObject = `Mission ${trip.tripCode ?? trip.id}`;
       changed = true;
     }
-    if (trip.missionCost == null) {
-      trip.missionCost = 45000 + (i % 20) * 2500;
-      trip.missionCostCurrency = "XAF";
+    if (!trip.destinationLocation) {
+      trip.destinationLocation = trip.returnLocation ?? trip.departureLocation ?? "Douala";
       changed = true;
     }
     if (!trip.fleetId && vehicle?.fleetId) {
@@ -1071,7 +1152,7 @@ function backfillTripRequiredFields(db: MockDatabase): boolean {
 
     if (
       vehicle?.operationalParameters &&
-      (trip.status === "DEPARTED" || trip.status === "RETURNING")
+      (trip.status === "DEPARTED" || trip.status === "ARRIVED")
     ) {
       const dest = TRIP_LOCATIONS[(i + 1) % TRIP_LOCATIONS.length];
       if (!vehicle.operationalParameters.currentLocation) {
@@ -1158,7 +1239,7 @@ export function buildManagerKpis(db: MockDatabase): ManagerKpiResponse {
     totalFleets: db.fleets.length,
     totalVehicles: db.vehicles.length,
     totalDrivers: db.drivers.length,
-    activeTrips: db.trips.filter((t) => t.status === "DEPARTED" || t.status === "RETURNING").length,
+    activeTrips: db.trips.filter((t) => t.status === "DEPARTED" || t.status === "ARRIVED").length,
     maintenancesThisMonth,
     openIncidents,
     totalIncidentCost: incidentCost,
@@ -1221,13 +1302,15 @@ export function buildManagerSubscription(
     daysUntilExpiry,
     inGracePeriod,
     accessAllowed,
-    maxFleets: plan?.maxFleets ?? 999,
-    maxVehicles: plan?.maxVehicles ?? 999,
-    maxDrivers: plan?.maxDrivers ?? 999,
+    // 0 = illimité (comme le backend)
+    maxFleets: plan?.maxFleets ?? 0,
+    maxVehicles: plan?.maxVehicles ?? 0,
+    maxDrivers: plan?.maxDrivers ?? 0,
     currentFleets: db.fleets.filter((f) => f.managerUserId === managerId).length,
     currentVehicles: db.vehicles.filter((v) => v.managerId === managerId).length,
     currentDrivers: db.drivers.filter((d) => d.managerId === managerId).length,
     features,
+    billingCycle: plan && plan.monthlyPrice > 0 ? sub?.billingCycle ?? "ANNUAL" : null,
   };
 }
 
@@ -1274,19 +1357,19 @@ export function assertMockPlanLimit(
 
   if (resource === "fleet") {
     const count = db.fleets.filter((f) => f.managerUserId === managerId).length;
-    if (count >= plan.maxFleets) {
+    if (plan.maxFleets > 0 && count >= plan.maxFleets) {
       throw new Error(`Limite du plan atteinte : maximum ${plan.maxFleets} flotte(s).`);
     }
   }
   if (resource === "vehicle") {
     const count = db.vehicles.filter((v) => v.managerId === managerId).length;
-    if (count >= plan.maxVehicles) {
+    if (plan.maxVehicles > 0 && count >= plan.maxVehicles) {
       throw new Error(`Limite du plan atteinte : maximum ${plan.maxVehicles} véhicule(s).`);
     }
   }
   if (resource === "driver") {
     const count = db.drivers.filter((d) => d.managerId === managerId).length;
-    if (count >= plan.maxDrivers) {
+    if (plan.maxDrivers > 0 && count >= plan.maxDrivers) {
       throw new Error(`Limite du plan atteinte : maximum ${plan.maxDrivers} conducteur(s).`);
     }
   }
@@ -1545,12 +1628,12 @@ export function seedExtendedMockDatabase(config: SeedConfig = {}): MockDatabase 
       fn,
       ln,
       `CM-B-${100000 + i}`,
-      i % 7 === 0 ? "INACTIVE" : "ACTIVE",
+      i % 7 === 0 ? "LEFT" : "ACTIVE",
       i % 3 === 0 ? `v${i + 1}` : null
     );
   });
 
-  const tripStatuses = ["DEPARTED", "RETURNING", "COMPLETED", "CANCELLED"];
+  const tripStatuses = ["DEPARTED", "ARRIVED", "COMPLETED", "CANCELLED"];
   base.trips = Array.from({ length: trips }, (_, i) => {
     const status = tripStatuses[i % tripStatuses.length];
     const loc = TRIP_LOCATIONS[i % TRIP_LOCATIONS.length];
@@ -1582,8 +1665,7 @@ export function seedExtendedMockDatabase(config: SeedConfig = {}): MockDatabase 
       returnFuelIndex: isCompleted ? Math.max(5, 40 + (i % 35) - 15) : null,
       returnLocation: isCompleted ? loc.label : null,
       missionObject: `Mission ${i + 1}`,
-      missionCost: 50000 + i * 1000,
-      missionCostCurrency: "XAF",
+      destinationLocation: "Douala",
     };
   });
 
@@ -1593,13 +1675,9 @@ export function seedExtendedMockDatabase(config: SeedConfig = {}): MockDatabase 
     fleetId: fleetIds[i % fleetIds.length],
     vehicleId: `v${(i % vehicles) + 1}`,
     driverId: `d${(i % drivers) + 1}`,
-    missionId: null,
     startDatetime: isoDaysAgo(i % 10, 8 + (i % 8)),
     endDatetime: isoDaysAgo(i % 10, 12 + (i % 6)),
     status: i % 3 === 0 ? "COMPLETED" : "PENDING",
-    startLocation: "Yaoundé",
-    endLocation: "Douala",
-    estimatedKm: 100 + i * 5,
     actualKm: i % 3 === 0 ? 95 + i * 5 : null,
     notes: null,
     createdAt: isoDaysAgo(i % 15),

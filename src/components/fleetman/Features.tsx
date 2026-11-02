@@ -99,7 +99,7 @@ export function Features() {
               </h3>
               <p className="mt-2 text-sm text-white/70">{t(feature.description)}</p>
               <span className="mt-4 inline-block rounded-full bg-success/20 px-3 py-1 text-xs font-medium text-success">
-                Implémenté
+                {t("Implémenté")}
               </span>
             </motion.div>
           ))}

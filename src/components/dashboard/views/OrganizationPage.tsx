@@ -14,6 +14,7 @@ import { fetchManagerKpis, fetchManagerProfile } from "@/lib/api/manager";
 import { apiFetch, apiUploadFile } from "@/lib/api/mock-wrapper";
 import { useLang } from "@/lib/i18n";
 import { SecureImage } from "@/components/ui/secure-image";
+import { codeLabel } from "@/lib/labels";
 
 export function OrganizationPage() {
   const { t } = useLang();
@@ -187,7 +188,7 @@ export function OrganizationPage() {
                 <dl className="grid grid-cols-2 gap-4 text-sm">
                   <div>
                     <dt className="text-muted-foreground">{t("Statut")}</dt>
-                    <dd className="font-medium">{profile.status}</dd>
+                    <dd className="font-medium">{codeLabel(profile.status)}</dd>
                   </div>
                   <div>
                     <dt className="text-muted-foreground">{t("Flottes")}</dt>

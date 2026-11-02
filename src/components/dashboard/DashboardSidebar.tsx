@@ -210,16 +210,19 @@ export function DashboardSidebar({
 
       <FullNav navItems={navItems} pathname={pathname} onNavigate={onNavigate} />
 
-      {role === "FLEET_MANAGER" && planName && (
+      {(role === "FLEET_MANAGER" || role === "FLEET_ADMIN") && planName && (
         <div className="mx-4 mb-2 rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-xs">
           <p className="font-semibold text-white">{planName}</p>
           {daysUntilExpiry != null && (
             <p className={cn("text-white/70", inGracePeriod && "text-amber-200")}>
-              {daysUntilExpiry >= 0
-                ? `${daysUntilExpiry} jour${daysUntilExpiry > 1 ? "s" : ""} restant${daysUntilExpiry > 1 ? "s" : ""}`
-                : inGracePeriod
-                  ? `Période de grâce (${Math.abs(daysUntilExpiry)} j)`
-                  : "Abonnement expiré"}
+              {/* 999 = plan sans date de fin (offre gratuite). */}
+              {daysUntilExpiry >= 999
+                ? t("Sans échéance")
+                : daysUntilExpiry >= 0
+                  ? `${daysUntilExpiry} ${t(daysUntilExpiry > 1 ? "jours restants" : "jour restant")}`
+                  : inGracePeriod
+                    ? `${t("Période de grâce")} (${Math.abs(daysUntilExpiry)} j)`
+                    : t("Abonnement expiré")}
             </p>
           )}
         </div>

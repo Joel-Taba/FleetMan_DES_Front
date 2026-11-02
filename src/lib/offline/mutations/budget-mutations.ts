@@ -80,6 +80,9 @@ export async function createExpenseOfflineAware(body: {
   amount: number;
   description?: string;
   expenseDate?: string;
+  receiptUrl?: string;
+  receiptName?: string;
+  receiptMime?: string;
 }): Promise<ExpenseResponse> {
   const user = getCurrentUser();
   return executeOfflineMutation({

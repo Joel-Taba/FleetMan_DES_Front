@@ -35,6 +35,7 @@ const GET_PATH_ENTITY: Array<{ prefix: string; entityType: EntityType }> = [
   { prefix: "/api/v1/fleet-managers/me", entityType: "managerProfile" },
   { prefix: "/api/v1/fleet-managers/kpis", entityType: "managerKpi" },
   { prefix: "/api/v1/fleet-managers/me/subscription", entityType: "subscription" },
+  { prefix: "/api/v1/organization/subscription", entityType: "subscription" },
   { prefix: "/api/v1/admin/management/managers", entityType: "fleetManager" },
   { prefix: "/api/v1/admin/management/fleets", entityType: "adminFleet" },
   { prefix: "/api/v1/admin/super/admins", entityType: "platformAdmin" },

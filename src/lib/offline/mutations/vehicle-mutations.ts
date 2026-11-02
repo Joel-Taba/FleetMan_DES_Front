@@ -40,17 +40,17 @@ function buildOptimisticVehicle(
     fleetId: body.fleetId,
     managerId,
     currentDriverId: null,
-    vehicleTypeId: null,
+    vehicleTypeId: body.vehicleTypeId ?? null,
     licensePlate: body.licensePlate.trim().toUpperCase(),
-    vehicleSerialNumber: null,
+    vehicleSerialNumber: body.vehicleSerialNumber ?? null,
     brand: body.brand.trim(),
     model: body.model.trim(),
-    manufacturingYear: body.manufacturingYear ?? new Date().getFullYear(),
-    transmissionType: body.transmissionType ?? "MANUAL",
-    fuelType: body.fuelType ?? "DIESEL",
-    tankCapacity: null,
-    totalSeatNumber: null,
-    averageFuelConsumption: null,
+    manufacturingYear: body.manufacturingYear ?? null,
+    transmissionType: body.transmissionType ?? null,
+    fuelType: body.fuelType ?? null,
+    tankCapacity: body.tankCapacity ?? null,
+    totalSeatNumber: body.totalSeatNumber ?? null,
+    averageFuelConsumption: body.averageFuelConsumption ?? null,
     color: body.color?.trim() ?? null,
     status: "AVAILABLE",
     photoUrl: null,
@@ -61,9 +61,10 @@ function buildOptimisticVehicle(
 }
 
 export async function createVehicleOfflineAware(
-  body: VehicleCreateInput
+  body: VehicleCreateInput,
+  vehicleTypeCode?: string | null
 ): Promise<ApiVehicle> {
-  const validation = validateVehicleCreate(body);
+  const validation = validateVehicleCreate(body, vehicleTypeCode);
   if (!validation.ok) {
     throw new ApiError(validation.message, 400);
   }
@@ -119,7 +120,7 @@ export async function createVehicleOfflineAware(
 
 export async function updateVehicleOfflineAware(
   id: string,
-  body: Partial<ApiVehicle>
+  body: Partial<ApiVehicle> & { statusReason?: string | null }
 ): Promise<ApiVehicle> {
   const existing = await getEntity<ApiVehicle>("vehicle", id);
   return executeOfflineMutation({

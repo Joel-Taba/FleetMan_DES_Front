@@ -3,6 +3,7 @@
 import { ArrowLeft } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { Footer } from "./Footer";
+import { useLang } from "@/lib/i18n";
 
 type HelpPageShellProps = {
   title: string;
@@ -20,6 +21,7 @@ export function HelpPageShell({
   updatedAt,
   children,
 }: HelpPageShellProps) {
+  const { t } = useLang();
   const router = useRouter();
 
   return (
@@ -32,7 +34,7 @@ export function HelpPageShell({
             className="flex items-center gap-2 text-sm font-medium text-foreground transition hover:text-primary"
           >
             <ArrowLeft className="h-4 w-4" />
-            Retour
+            {t("Retour")}
           </button>
           
           {/* Logo FleetMan au centre */}

@@ -14,6 +14,7 @@ import {
 import { formatDateTime, tripStatusLabel } from "@/lib/api/mappers/manager";
 import type { ApiTrip } from "@/lib/api/types/manager";
 import { useLang } from "@/lib/i18n";
+import { codeLabel } from "@/lib/labels";
 
 function HistoryRow({ trip }: { trip: ApiTrip }) {
   const { data: vehicle } = useDriverVehicle(trip.vehicleId);
@@ -92,7 +93,7 @@ function AssignmentRow({
 
   return (
     <li className="rounded-xl border p-4">
-      <Badge className="mb-2">{assignment.status}</Badge>
+      <Badge className="mb-2">{codeLabel(assignment.status, "assignmentStatus")}</Badge>
       <p className="font-bold">
         {formatDateTime(assignment.startDatetime)} → {formatDateTime(assignment.endDatetime)}
       </p>

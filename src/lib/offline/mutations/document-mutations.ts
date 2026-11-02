@@ -65,7 +65,10 @@ function buildOptimisticVehicleDocument(
     fileMimeType: body.fileMimeType ?? null,
     fileOriginalName: body.fileOriginalName ?? null,
     fileSizeBytes: body.fileSizeBytes ?? null,
-    status: "VALID",
+    status: "PENDING",
+    reviewStatus: "PENDING",
+    version: 1,
+    current: false,
     daysUntilExpiry: 365,
     notes: body.notes ?? null,
     createdAt: now,
@@ -91,7 +94,10 @@ function buildOptimisticDriverDocument(
     fileMimeType: body.fileMimeType ?? null,
     fileOriginalName: body.fileOriginalName ?? null,
     fileSizeBytes: body.fileSizeBytes ?? null,
-    status: "VALID",
+    status: "PENDING",
+    reviewStatus: "PENDING",
+    version: 1,
+    current: false,
     daysUntilExpiry: 365,
     notes: body.notes ?? null,
     licenseCategories: body.licenseCategories ?? null,
@@ -151,6 +157,31 @@ export async function createDriverDocumentOfflineAware(
     clientMutationId,
     optimistic: (clientEntityId) =>
       buildOptimisticDriverDocument(clientEntityId, driverId, payload),
+  });
+}
+
+/** Dossier d'un gestionnaire : même dépôt que pour un chauffeur. */
+export async function createManagerDocumentOfflineAware(
+  managerId: string,
+  body: DriverDocumentInput,
+  file: File
+): Promise<DriverDocumentResponse> {
+  const clientMutationId = createClientId();
+  const uploaded = await uploadDocumentFileOfflineAware(file, "document", clientMutationId);
+  const payload: DriverDocumentInput = {
+    ...body,
+    fileUrl: uploaded.fileUrl,
+    fileOriginalName: uploaded.originalName,
+    fileMimeType: uploaded.mimeType,
+    fileSizeBytes: uploaded.sizeBytes,
+  };
+  return executeOfflineMutation({
+    method: "POST",
+    path: `/api/v1/managers/${managerId}/documents`,
+    body: payload,
+    entityType: "document",
+    clientMutationId,
+    optimistic: (clientEntityId) => buildOptimisticDriverDocument(clientEntityId, managerId, payload),
   });
 }
 

@@ -42,6 +42,8 @@ export function SignupForm() {
   const { t } = useLang();
   const searchParams = useSearchParams();
   const requestedPlanId = searchParams.get("plan") ?? undefined;
+  // Cycle choisi sur la page tarifs (mensuel par défaut) ; ignoré pour un plan gratuit.
+  const requestedBillingCycle: "MONTHLY" | "ANNUAL" = searchParams.get("cycle") === "ANNUAL" ? "ANNUAL" : "MONTHLY";
   const fileRef = useRef<HTMLInputElement>(null);
 
   const { data: plans } = useApiQuery(fetchPublicSubscriptionPlans, []);
@@ -132,6 +134,7 @@ export function SignupForm() {
         lastName,
         companyName,
         requestedPlanId,
+        requestedBillingCycle,
         documents: uploaded,
       });
       setSuccess(true);
@@ -162,10 +165,15 @@ export function SignupForm() {
   return (
     <div className="w-full">
       <h1 className="font-display text-3xl font-bold text-foreground">{t("Rejoignez FleetMan")}</h1>
-      <p className="mt-2 text-muted-foreground">{t("Créez votre compte gestionnaire de flotte")}</p>
+      <p className="mt-2 text-muted-foreground">
+        {t("Créez le compte de votre entreprise : vous en serez l'administrateur et créerez ensuite vos gestionnaires de flotte.")}
+      </p>
       {selectedPlan && (
         <Badge className="mt-3" variant="default">
-          Plan choisi : {selectedPlan.name}
+          {t("Plan choisi")} : {selectedPlan.name}
+          {selectedPlan.monthlyPrice > 0 && (
+            <> — {t(requestedBillingCycle === "ANNUAL" ? "facturation annuelle" : "facturation mensuelle")}</>
+          )}
         </Badge>
       )}
 

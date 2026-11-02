@@ -7,7 +7,7 @@ export const metadata = {
 
 export default function SignupPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-muted-foreground">Chargement…</div>}>
+    <Suspense fallback={<div className="p-8 text-center text-muted-foreground">…</div>}>
       <SignupForm />
     </Suspense>
   );

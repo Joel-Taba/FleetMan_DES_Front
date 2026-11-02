@@ -8,7 +8,7 @@ export default async function Page({
 }) {
   const { id } = await params;
   return (
-    <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">Chargement…</div>}>
+    <Suspense fallback={<div className="p-6 text-sm text-muted-foreground">…</div>}>
       <TripDetail id={id} />
     </Suspense>
   );

@@ -39,6 +39,9 @@ import {
 import { ApiError } from "@/lib/api/mock-wrapper";
 import { KycVerificationDialog } from "../KycVerificationDialog";
 import { useLang } from "@/lib/i18n";
+import { PlanCyclePicker, defaultPlanId } from "../PlanCyclePicker";
+import type { BillingCycle } from "@/lib/subscription";
+import { appLocale } from "@/lib/i18n-messages";
 
 export function SubscriptionDetail({ id }: { id: string }) {
   const { t } = useLang();
@@ -55,6 +58,7 @@ export function SubscriptionDetail({ id }: { id: string }) {
 
   const [approveOpen, setApproveOpen] = useState(false);
   const [selectedPlan, setSelectedPlan] = useState("");
+  const [selectedCycle, setSelectedCycle] = useState<BillingCycle>("MONTHLY");
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectSubject, setRejectSubject] = useState("");
   const [rejectMessage, setRejectMessage] = useState("");
@@ -70,13 +74,13 @@ export function SubscriptionDetail({ id }: { id: string }) {
 
   useEffect(() => {
     if (sub) {
-      setSelectedPlan(sub.requestedPlanId ?? "");
+      setSelectedPlan(defaultPlanId(plans ?? [], sub.requestedPlanId));
       setRejectSubject("Votre demande d'inscription FleetMan a été rejetée");
       setRejectMessage(
         `Bonjour ${sub.firstName},\n\nNous avons examiné votre demande de souscription pour ${sub.companyName ?? "votre entreprise"}.\n\nMotif du rejet :\n\n\nCordialement,\nL'équipe FleetMan`
       );
     }
-  }, [sub]);
+  }, [sub, plans]);
 
   const docPreviews: DocumentPreview[] = (documents ?? []).map((d) => ({
     id: d.id,
@@ -135,7 +139,7 @@ export function SubscriptionDetail({ id }: { id: string }) {
     if (!sub) return;
     setSubmitting(true);
     try {
-      await approveSubscription(sub.id, selectedPlan || undefined);
+      await approveSubscription(sub.id, selectedPlan || undefined, selectedCycle);
       setApproveOpen(false);
       router.push("/dashboard/super-admin/subscriptions");
     } finally {
@@ -230,7 +234,7 @@ export function SubscriptionDetail({ id }: { id: string }) {
                   <div className="flex items-center gap-2">
                     <Calendar className="h-4 w-4 text-muted-foreground" />
                     <span>
-                      {t("Inscrit le")} {new Date(sub.createdAt).toLocaleDateString("fr-FR")}
+                      {t("Inscrit le")} {new Date(sub.createdAt).toLocaleDateString(appLocale())}
                     </span>
                   </div>
                   {requestedPlanName && (
@@ -290,23 +294,15 @@ export function SubscriptionDetail({ id }: { id: string }) {
             </DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            {t("Le compte sera activé immédiatement. Vous pouvez optionnellement affecter un plan tarifaire.")}
+            {t("Le compte sera activé immédiatement avec le plan choisi (pré-rempli avec celui demandé à l'inscription).")}
           </p>
-          <div className="space-y-2">
-            <Label>{t("Plan tarifaire (optionnel)")}</Label>
-            <select
-              className="h-10 w-full rounded-lg border px-3 text-sm"
-              value={selectedPlan}
-              onChange={(e) => setSelectedPlan(e.target.value)}
-            >
-              <option value="">{t("Aucun plan (accès libre)")}</option>
-              {(plans ?? []).filter((p) => p.isActive).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} — {p.monthlyPrice.toLocaleString()} XAF/mois
-                </option>
-              ))}
-            </select>
-          </div>
+          <PlanCyclePicker
+            plans={plans ?? []}
+            planId={selectedPlan}
+            cycle={selectedCycle}
+            onPlanChange={setSelectedPlan}
+            onCycleChange={setSelectedCycle}
+          />
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setApproveOpen(false)}>{t("Annuler")}</Button>
             <Button className="bg-success text-white hover:bg-success/90" onClick={handleApprove} disabled={submitting}>

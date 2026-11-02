@@ -21,6 +21,9 @@ export function validateTripCreate(body: CreateTripBody): TripValidationResult {
   if (!body.startTime?.trim()) {
     return { ok: false, message: tr("L'heure de départ est obligatoire.") };
   }
+  if (!body.destinationLocation?.trim()) {
+    return { ok: false, message: tr("La destination est obligatoire.") };
+  }
   if (body.scheduledReturnDatetime) {
     const start = new Date(`${body.startDate}T${body.startTime.slice(0, 8)}`).getTime();
     const end = new Date(body.scheduledReturnDatetime).getTime();

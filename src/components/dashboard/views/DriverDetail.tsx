@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
-import { Mail, Phone, IdCard, Truck, FileText, Pencil, Upload } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Mail, Phone, IdCard, Truck, Pencil, Upload } from "lucide-react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -11,21 +10,28 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DataGate } from "../DataGate";
 import { PageHeader } from "../PageHeader";
-import { LicensePlate } from "../LicensePlate";
-import { DocumentsGrid, type DocumentPreview } from "../DocumentPreviewCard";
-import { DocumentUploadDialog } from "../DocumentUploadDialog";
-import { DocumentEditDialog } from "../DocumentEditDialog";
+import { DocumentDossier } from "../DocumentDossier";
 import { useApiQuery } from "@/hooks/use-api-query";
 import {
   fetchDriver,
-  fetchDriverDocuments,
   fetchFleets,
   fetchVehicles,
+  recordDriverDeparture,
+  reinstateDriver,
 } from "@/lib/api/manager";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
+import { PhoneInput } from "@/components/ui/phone-input";
+import { DriverAbsencesCard } from "../DriverAbsencesCard";
+import { DriverRegularVehicleCard } from "../DriverRegularVehicleCard";
+import { driverStatusUi } from "@/lib/drivers/status";
+import { formatDay } from "@/lib/subscription";
+import { localDay } from "@/lib/dates";
+import { codeLabel } from "@/lib/labels";
 import { createClientId } from "@/lib/offline/db";
 import { uploadDocumentFileOfflineAware } from "@/lib/offline/mutations/document-mutations";
 import { updateDriverOfflineAware } from "@/lib/offline/mutations/driver-mutations";
-import { driverFullName, driverInitials, driverLabel, fleetNameById, vehiclePlateById } from "@/lib/api/mappers/manager";
+import { driverInitials, driverLabel, fleetNameById } from "@/lib/api/mappers/manager";
 import { useLang } from "@/lib/i18n";
 import { SecureImage } from "@/components/ui/secure-image";
 
@@ -34,19 +40,22 @@ export function DriverDetail({ id }: { id: string }) {
   const photoRef = useRef<HTMLInputElement>(null);
   const { data: driver, loading, error, refetch } = useApiQuery(() => fetchDriver(id), [id]);
   const { data: fleets } = useApiQuery(fetchFleets, []);
-  const { data: vehicles } = useApiQuery(() => fetchVehicles(), []);
-  const { data: docsPage, refetch: refetchDocs } = useApiQuery(() => fetchDriverDocuments(id), [id]);
+  const { data: vehicles, refetch: refetchVehicles } = useApiQuery(() => fetchVehicles(), []);
 
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [editDoc, setEditDoc] = useState<DocumentPreview | null>(null);
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [contractError, setContractError] = useState<string | null>(null);
+  const [departureOpen, setDepartureOpen] = useState(false);
+  const [departure, setDeparture] = useState({ leftAt: localDay(), reason: "" });
+  const [contractBusy, setContractBusy] = useState(false);
+  // Le statut ne passe plus par le profil : absences datées et départ ont leur propre parcours.
   const [form, setForm] = useState({
     firstName: "",
     lastName: "",
     email: "",
     phone: "",
     licenceNumber: "",
-    status: "ACTIVE",
     fleetId: "",
   });
 
@@ -58,42 +67,47 @@ export function DriverDetail({ id }: { id: string }) {
       email: driver.email ?? "",
       phone: driver.phone ?? "",
       licenceNumber: driver.licenceNumber,
-      status: driver.status,
       fleetId: driver.fleetId,
     });
   }, [driver]);
 
-  const docs = docsPage?.content ?? [];
   const name = driver ? driverLabel(driver) : "";
-  const plate = vehiclePlateById(vehicles ?? [], driver?.assignedVehicleId ?? null);
+  const statusUi = driverStatusUi(driver?.status);
+  const left = driver?.status === "LEFT";
 
-  const statusLabel = useMemo(() => {
-    const map: Record<string, string> = {
-      ACTIVE: t("Actif"),
-      INACTIVE: t("Inactif"),
-      ON_LEAVE: t("En congé"),
-    };
-    return driver ? map[driver.status] ?? driver.status : "";
-  }, [driver, t]);
-
-  const editDocMeta = editDoc ? docs.find((d) => d.id === editDoc.id) : undefined;
 
   async function saveProfile() {
+    if (!form.phone.trim()) {
+      setProfileError(t("Le téléphone du chauffeur est obligatoire : c'est le moyen de le joindre pendant une mission."));
+      return;
+    }
     setSaving(true);
+    setProfileError(null);
     try {
       await updateDriverOfflineAware(id, form);
       setEditing(false);
       refetch();
+    } catch (err) {
+      setProfileError(err instanceof Error ? err.message : t("Enregistrement impossible."));
     } finally {
       setSaving(false);
     }
   }
 
-  async function toggleStatus() {
-    if (!driver) return;
-    const next = driver.status === "ACTIVE" ? "INACTIVE" : "ACTIVE";
-    await updateDriverOfflineAware(id, { status: next });
-    refetch();
+  async function runContract(action: () => Promise<unknown>) {
+    setContractBusy(true);
+    setContractError(null);
+    try {
+      await action();
+      setDepartureOpen(false);
+      refetch();
+      refetchVehicles();
+    } catch (err) {
+      setContractError(err instanceof Error ? err.message : t("Opération impossible."));
+      setDepartureOpen(false);
+    } finally {
+      setContractBusy(false);
+    }
   }
 
   async function handlePhotoUpload(file: File | null) {
@@ -112,12 +126,20 @@ export function DriverDetail({ id }: { id: string }) {
     <div>
       <PageHeader title={t("Profil conducteur")} description={name}>
         <div className="flex gap-2">
-          <Button variant="secondary" size="sm" onClick={() => setEditing((e) => !e)}>
-            <Pencil className="h-4 w-4" /> {editing ? t("Annuler") : t("Modifier")}
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => void toggleStatus()}>
-            {driver?.status === "ACTIVE" ? t("Désactiver") : t("Activer")}
-          </Button>
+          {!left && (
+            <Button variant="secondary" size="sm" onClick={() => setEditing((e) => !e)}>
+              <Pencil className="h-4 w-4" /> {editing ? t("Annuler") : t("Modifier")}
+            </Button>
+          )}
+          {driver && (left ? (
+            <Button variant="outline" size="sm" disabled={contractBusy} onClick={() => void runContract(() => reinstateDriver(id))}>
+              {t("Réintégrer")}
+            </Button>
+          ) : (
+            <Button variant="outline" size="sm" className="text-destructive" onClick={() => setDepartureOpen(true)}>
+              {t("Enregistrer un départ")}
+            </Button>
+          ))}
         </div>
       </PageHeader>
 
@@ -145,9 +167,24 @@ export function DriverDetail({ id }: { id: string }) {
                   <input ref={photoRef} type="file" accept="image/*" className="hidden" onChange={(e) => void handlePhotoUpload(e.target.files?.[0] ?? null)} />
                 </div>
                 <h2 className="mt-4 font-display text-xl font-bold">{name}</h2>
-                <Badge className="mt-3" variant={driver.status === "ACTIVE" ? "success" : "warning"}>
-                  {statusLabel}
+                <Badge className="mt-3" variant={statusUi.variant}>
+                  {t(statusUi.label)}
                 </Badge>
+                {driver.currentAbsence && (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {codeLabel(driver.currentAbsence.type)}
+                    {driver.currentAbsence.endDate ? ` ${t("jusqu'au")} ${formatDay(driver.currentAbsence.endDate)}` : ` (${t("sans date de fin")})`}
+                  </p>
+                )}
+                {left && (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {t("A quitté l'entreprise le")} {formatDay(driver.leftAt)}
+                    {driver.leftReason ? ` · ${driver.leftReason}` : ""}
+                  </p>
+                )}
+                {contractError && (
+                  <p className="mt-3 w-full rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-left text-xs text-destructive">{contractError}</p>
+                )}
 
                 {!editing ? (
                   <dl className="mt-6 w-full space-y-3 text-left text-sm">
@@ -155,80 +192,75 @@ export function DriverDetail({ id }: { id: string }) {
                     <div className="flex items-center gap-2"><Phone className="h-4 w-4 text-muted-foreground" /><span>{driver.phone ?? "—"}</span></div>
                     <div className="flex items-center gap-2"><IdCard className="h-4 w-4 text-muted-foreground" /><span className="font-mono text-xs">{driver.licenceNumber}</span></div>
                     <div className="flex items-center gap-2"><Truck className="h-4 w-4 text-muted-foreground" /><span>{fleetNameById(fleets ?? [], driver.fleetId)}</span></div>
+                    {driver.hireDate && (
+                      <div className="text-xs text-muted-foreground">{t("Embauché le")} {formatDay(driver.hireDate)}</div>
+                    )}
                   </dl>
                 ) : (
                   <div className="mt-6 w-full space-y-3 text-left">
                     <div className="space-y-1"><Label>{t("Prénom")}</Label><Input value={form.firstName} onChange={(e) => setForm((f) => ({ ...f, firstName: e.target.value }))} /></div>
                     <div className="space-y-1"><Label>{t("Nom")}</Label><Input value={form.lastName} onChange={(e) => setForm((f) => ({ ...f, lastName: e.target.value }))} /></div>
                     <div className="space-y-1"><Label>{t("Email")}</Label><Input value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} /></div>
-                    <div className="space-y-1"><Label>{t("Téléphone")}</Label><Input value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} /></div>
+                    <div className="space-y-1"><Label>{t("Téléphone")}</Label><PhoneInput value={form.phone} onChange={(phone) => setForm((f) => ({ ...f, phone }))} /></div>
                     <div className="space-y-1"><Label>{t("N° permis")}</Label><Input value={form.licenceNumber} onChange={(e) => setForm((f) => ({ ...f, licenceNumber: e.target.value }))} /></div>
+                    {profileError && (
+                      <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive">{profileError}</p>
+                    )}
                     <Button className="w-full" onClick={() => void saveProfile()} disabled={saving}>
                       {saving ? t("Sauvegarde…") : t("Enregistrer")}
                     </Button>
                   </div>
                 )}
 
-                {plate && (
-                  <div className="mt-4 w-full rounded-lg border bg-muted/30 p-3">
-                    <p className="mb-2 text-xs text-muted-foreground">{t("Véhicule assigné")}</p>
-                    <Link href={`/dashboard/manager/vehicles/${driver.assignedVehicleId}`}>
-                      <LicensePlate plate={plate} />
-                    </Link>
-                  </div>
-                )}
               </CardContent>
             </Card>
 
             <div className="space-y-6 lg:col-span-2">
-              <Card>
-                <CardHeader className="flex flex-row items-center justify-between gap-2">
-                  <div className="flex items-center gap-2">
-                    <FileText className="h-5 w-5 text-primary" />
-                    <CardTitle className="text-base">{t("Documents du conducteur")}</CardTitle>
-                  </div>
-                  <DocumentUploadDialog entityKind="driver" entityId={id} defaultDocType="DRIVING_LICENSE" onUploaded={refetchDocs} />
-                </CardHeader>
-                <CardContent>
-                  <DocumentsGrid
-                    documents={docs.map((d) => ({
-                      id: d.id,
-                      docType: d.docType,
-                      docNumber: d.docNumber,
-                      fileUrl: d.fileUrl,
-                      fileMimeType: d.fileMimeType,
-                      fileOriginalName: d.fileOriginalName,
-                      status: d.status,
-                      expiryDate: d.expiryDate,
-                      issuer: d.issuer,
-                      issueDate: d.issueDate,
-                      notes: d.notes,
-                      licenseCategories: d.licenseCategories,
-                    }))}
-                    onEditDocument={setEditDoc}
-                    emptyMessage={t("Aucun document enregistré pour ce conducteur.")}
-                  />
-                </CardContent>
-              </Card>
+              <DriverRegularVehicleCard
+                driver={driver}
+                vehicles={vehicles ?? []}
+                disabled={left}
+                onChanged={() => {
+                  refetch();
+                  refetchVehicles();
+                }}
+              />
+              <DriverAbsencesCard driverId={id} disabled={left} onChanged={refetch} />
+              <DocumentDossier kind="driver" targetId={id} canSubmit={!left} canReview={!left} />
             </div>
           </div>
         )}
       </DataGate>
 
-      {editDoc && (
-        <DocumentEditDialog
-          entityKind="driver"
-          entityId={id}
-          document={editDoc}
-          licenseCategories={editDocMeta?.licenseCategories}
-          issuer={editDocMeta?.issuer}
-          issueDate={editDocMeta?.issueDate}
-          notes={editDocMeta?.notes}
-          open={!!editDoc}
-          onOpenChange={(o) => !o && setEditDoc(null)}
-          onUpdated={refetchDocs}
-        />
-      )}
+      <Dialog open={departureOpen} onOpenChange={setDepartureOpen}>
+        <DialogContent className="max-w-md">
+          <DialogHeader><DialogTitle>{t("Départ de l'entreprise")}</DialogTitle></DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            {t("Le chauffeur sort des effectifs : il n'est plus engageable, son véhicule attitré est libéré et sa place dans votre abonnement est rendue. Son historique reste consultable et il peut être réintégré.")}
+          </p>
+          <div className="space-y-3">
+            <div className="space-y-2">
+              <Label>{t("Date de départ")}</Label>
+              <Input type="date" max={localDay()} value={departure.leftAt} onChange={(e) => setDeparture((d) => ({ ...d, leftAt: e.target.value }))} />
+            </div>
+            <div className="space-y-2">
+              <Label>{t("Motif (facultatif)")}</Label>
+              <Textarea value={departure.reason} placeholder={t("Ex. démission, fin de contrat, licenciement")} onChange={(e) => setDeparture((d) => ({ ...d, reason: e.target.value }))} />
+            </div>
+          </div>
+          <div className="mt-2 flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setDepartureOpen(false)}>{t("Annuler")}</Button>
+            <Button
+              variant="destructive"
+              disabled={contractBusy || !departure.leftAt}
+              onClick={() => void runContract(() => recordDriverDeparture(id, { leftAt: departure.leftAt, reason: departure.reason.trim() || null }))}
+            >
+              {t("Confirmer le départ")}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
     </div>
   );
 }

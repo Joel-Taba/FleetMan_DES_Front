@@ -29,6 +29,7 @@ import { managerFullName, managerInitials, managerIsActive } from "@/lib/api/map
 import { tryProactiveRefresh } from "@/lib/auth/refresh";
 import { useLang } from "@/lib/i18n";
 import { ApiError } from "@/lib/api/mock-wrapper";
+import { appLocale } from "@/lib/i18n-messages";
 
 const PHONE_REGEX = /^\+?[0-9]{8,15}$/;
 
@@ -138,7 +139,7 @@ export function AdminsManagement() {
     <div>
       <PageHeader
         title={t("Administrateurs Système")}
-        description={t("Gérez les comptes FLEET_ADMIN de la plateforme.")}
+        description={t("Gérez les comptes administrateurs de la plateforme.")}
       >
         <Dialog
           open={open}
@@ -278,7 +279,7 @@ export function AdminsManagement() {
                     </td>
                     <td className="hidden px-4 py-4 text-muted-foreground md:table-cell">
                       {admin.lastLoginAt
-                        ? new Date(admin.lastLoginAt).toLocaleDateString("fr-FR")
+                        ? new Date(admin.lastLoginAt).toLocaleDateString(appLocale())
                         : "—"}
                     </td>
                     <td className="px-4 py-4">

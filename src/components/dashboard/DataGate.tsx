@@ -16,7 +16,7 @@ export function DataGate({
   error,
   children,
   empty,
-  emptyMessage = "Aucune donnée disponible.",
+  emptyMessage,
 }: DataGateProps) {
   const { t } = useLang();
   if (loading) {
@@ -37,7 +37,7 @@ export function DataGate({
   if (empty) {
     return (
       <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">
-        {emptyMessage}
+        {emptyMessage ?? t("Aucune donnée disponible.")}
       </div>
     );
   }

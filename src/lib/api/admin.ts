@@ -69,13 +69,25 @@ export function fetchFleetManager(id: string) {
   );
 }
 
+/** Suspension (motif obligatoire) : connexion bloquée, flottes gelées jusqu'à réactivation ou transfert. */
+export function suspendFleetManager(id: string, reason: string) {
+  return apiFetch<void>(`/api/v1/admin/management/managers/${id}/suspend`, {
+    method: "POST",
+    body: JSON.stringify({ reason }),
+  });
+}
+
+export function reactivateFleetManager(id: string) {
+  return apiFetch<void>(`/api/v1/admin/management/managers/${id}/reactivate`, { method: "POST" });
+}
+
 export function toggleFleetManager(id: string) {
   return apiFetch<void>(`/api/v1/admin/management/managers/${id}/toggle`, {
     method: "PATCH",
   });
 }
 
-/** Suppression logique : bloquée par le backend si des flottes lui sont encore assignées. */
+/** Clôture du compte (historique conservé) : refusée tant qu'il a des flottes. */
 export function deleteFleetManager(id: string) {
   return apiFetch<void>(`/api/v1/admin/management/managers/${id}`, {
     method: "DELETE",
@@ -89,7 +101,8 @@ export type CreateFleetManagerBody = {
   phone: string;
   firstName: string;
   lastName: string;
-  companyName: string;
+  /** Ignoré : le gestionnaire rejoint l'entreprise de l'administrateur. */
+  companyName?: string;
 };
 
 /** Créé un gestionnaire de flotte, compte actif immédiatement (pas de flux d'approbation). */
@@ -108,20 +121,15 @@ export function fetchManagerFleets(managerId: string) {
   ).then((data) => (Array.isArray(data) ? data : []));
 }
 
-/** Assigne (ou réassigne) une ou plusieurs flottes existantes à un gestionnaire. */
+/**
+ * Transfère des flottes de l'entreprise à un gestionnaire actif. Refusé si une flotte a des
+ * trajets ou affectations ouverts ; véhicules, chauffeurs et plannings suivent.
+ */
 export function assignFleetsToManager(managerId: string, fleetIds: string[]) {
   return apiFetch<void>(`/api/v1/admin/management/managers/${managerId}/fleets`, {
     method: "POST",
     body: JSON.stringify({ fleetIds }),
   });
-}
-
-/** Désassigne une flotte de son gestionnaire actuel (la libère pour un autre gestionnaire). */
-export function unassignFleetFromManager(managerId: string, fleetId: string) {
-  return apiFetch<void>(
-    `/api/v1/admin/management/managers/${managerId}/fleets/${fleetId}`,
-    { method: "DELETE" }
-  );
 }
 
 // ── Flottes (vue Administrateur) ─────────────────────────────────────────────
@@ -130,6 +138,8 @@ export type AdminFleetBody = {
   name: string;
   phoneNumber?: string | null;
   monthlyBudget?: number | null;
+  /** Obligatoire à la création : gestionnaire actif responsable de la flotte. */
+  managerId?: string | null;
 };
 
 export function fetchAdminFleets() {
@@ -255,10 +265,18 @@ export type SubscriptionPlan = {
   monthlyPrice: number;
   annualPrice: number | null;
   currency: string;
-  features: string;
+  /** Libellé marketing dérivé des fonctionnalités activées. */
+  features?: string | null;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
+  /** Ordre d'affichage croissant dans le catalogue. */
+  sortOrder?: number;
+  /** Plan mis en avant (« recommandé »). */
+  recommended?: boolean;
+  /** Clés des fonctionnalités activées (source de vérité côté serveur). */
+  includedFeatures?: string[];
+  free?: boolean;
 };
 
 export type CreatePlanBody = {
@@ -270,7 +288,10 @@ export type CreatePlanBody = {
   monthlyPrice?: number;
   annualPrice?: number;
   currency: string;
-  features: string;
+  /** Historique : ignoré par le serveur, qui le dérive des fonctionnalités activées. */
+  features?: string;
+  sortOrder?: number;
+  recommended?: boolean;
   technicalFeatures?: PlanFeatureItem[];
 };
 
@@ -322,11 +343,34 @@ export function fetchPendingSubscriptions() {
   return fetchList<PendingSubscription>("/api/v1/admin/super/subscriptions/pending");
 }
 
-export function approveSubscription(id: string, planId?: string) {
+export function approveSubscription(id: string, planId?: string, billingCycle?: "MONTHLY" | "ANNUAL") {
   return apiFetch<void>(`/api/v1/admin/super/subscriptions/${id}/approve`, {
     method: "PATCH",
-    body: JSON.stringify(planId ? { planId } : {}),
+    body: JSON.stringify(planId ? { planId, billingCycle } : {}),
   });
+}
+
+export type SubscriptionOrder = {
+  id: string;
+  managerId: string;
+  planId: string;
+  planName: string;
+  billingCycle: "MONTHLY" | "ANNUAL" | null;
+  amount: number;
+  currency: string;
+  status: "PENDING" | "PAID" | "FAILED" | "CANCELLED";
+  paymentProvider: string | null;
+  paymentReference: string | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+  createdAt: string;
+  paidAt: string | null;
+  paymentInstructions: string | null;
+  simulation: boolean;
+};
+
+export function fetchAllSubscriptionOrders() {
+  return fetchList<SubscriptionOrder>("/api/v1/admin/super/subscriptions/orders");
 }
 
 export function rejectSubscription(id: string, payload: { reason: string; subject?: string; message?: string }) {

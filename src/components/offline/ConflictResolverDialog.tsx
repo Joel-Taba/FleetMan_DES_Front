@@ -84,7 +84,7 @@ export function ConflictResolverDialog({
             disabled={busy}
             onClick={() => onOpenChange(false)}
           >
-            Fermer
+            {t("Fermer")}
           </Button>
           <Button
             type="button"
@@ -92,10 +92,10 @@ export function ConflictResolverDialog({
             disabled={busy}
             onClick={() => void onDiscard()}
           >
-            Abandonner (serveur)
+            {t("Abandonner (serveur)")}
           </Button>
           <Button type="button" disabled={busy} onClick={() => void onRetry()}>
-            Réessayer
+            {t("Réessayer")}
           </Button>
         </DialogFooter>
       </DialogContent>

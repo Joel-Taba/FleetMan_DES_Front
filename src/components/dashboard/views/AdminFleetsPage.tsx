@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Plus, Pencil, Trash2, Eye, Search, Truck, Car, Users, Wallet } from "lucide-react";
+import { Plus, Pencil, Trash2, Eye, Search, Truck, Car, Users, Wallet, ArrowRightLeft } from "lucide-react";
 import { PageHeader } from "../PageHeader";
 import { DataGate } from "../DataGate";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import {
+  assignFleetsToManager,
   fetchAdminFleets,
   fetchAdminFleetStats,
   fetchFleetManagers,
@@ -35,8 +36,9 @@ import { ApiError } from "@/lib/api/mock-wrapper";
 import { useLang } from "@/lib/i18n";
 import { parsePhoneValue, validatePhone } from "@/lib/phone";
 import { parseDecimalInput } from "@/lib/numeric-input";
+import { appLocale } from "@/lib/i18n-messages";
 
-const EMPTY_FORM = { name: "", phoneNumber: "", monthlyBudget: "" };
+const EMPTY_FORM = { name: "", phoneNumber: "", monthlyBudget: "", managerId: "" };
 
 export function AdminFleetsPage() {
   const { t } = useLang();
@@ -58,6 +60,32 @@ export function AdminFleetsPage() {
   const [detailFleet, setDetailFleet] = useState<FleetResponse | null>(null);
   const [detailStats, setDetailStats] = useState<AdminFleetStats | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
+
+  // Seul un gestionnaire actif peut recevoir une flotte (création ou transfert).
+  const activeManagers = useMemo(
+    () => (managers ?? []).filter((m) => (m.accountStatus ?? (m.isActive === false ? "SUSPENDED" : "ACTIVE")) === "ACTIVE"),
+    [managers]
+  );
+  const [transferFleet, setTransferFleet] = useState<FleetResponse | null>(null);
+  const [transferTo, setTransferTo] = useState("");
+  const [transferError, setTransferError] = useState<string | null>(null);
+  const [transferring, setTransferring] = useState(false);
+
+  async function handleTransfer() {
+    if (!transferFleet || !transferTo) return;
+    setTransferring(true);
+    setTransferError(null);
+    try {
+      await assignFleetsToManager(transferTo, [transferFleet.id]);
+      setTransferFleet(null);
+      setTransferTo("");
+      await refetch();
+    } catch (err) {
+      setTransferError(err instanceof ApiError ? err.message : t("Transfert impossible."));
+    } finally {
+      setTransferring(false);
+    }
+  }
 
   const managerNameById = useMemo(() => {
     const map = new Map<string, string>();
@@ -85,6 +113,7 @@ export function AdminFleetsPage() {
       name: fleet.name,
       phoneNumber: fleet.phoneNumber ?? "",
       monthlyBudget: fleet.monthlyBudget != null ? String(fleet.monthlyBudget) : "",
+      managerId: fleet.managerUserId ?? "",
     });
     setFormError(null);
     setDialogOpen(true);
@@ -94,6 +123,10 @@ export function AdminFleetsPage() {
     e.preventDefault();
     if (!form.name.trim()) {
       setFormError(t("Le nom de la flotte est obligatoire."));
+      return;
+    }
+    if (!editing && !form.managerId) {
+      setFormError(t("Choisissez le gestionnaire responsable de la flotte : une flotte a toujours un gestionnaire."));
       return;
     }
     if (form.phoneNumber.trim()) {
@@ -123,6 +156,7 @@ export function AdminFleetsPage() {
           name: form.name.trim(),
           phoneNumber: form.phoneNumber.trim() || null,
           monthlyBudget,
+          managerId: form.managerId,
         });
       }
       setDialogOpen(false);
@@ -165,7 +199,7 @@ export function AdminFleetsPage() {
     <div>
       <PageHeader
         title={t("Flottes")}
-        description={t("Créez les flottes puis assignez-les à un gestionnaire depuis la page « Gestionnaires ».")}
+        description={t("Les flottes de votre entreprise : chacune est confiée à un gestionnaire, que vous pouvez changer par un transfert.")}
       >
         <Button onClick={openCreate}>
           <Plus className="h-4 w-4" /> {t("Créer une flotte")}
@@ -215,12 +249,12 @@ export function AdminFleetsPage() {
                     {fleet.managerUserId ? (
                       managerNameById.get(fleet.managerUserId) ?? t("Gestionnaire inconnu")
                     ) : (
-                      <Badge variant="muted">{t("Non assignée")}</Badge>
+                      <Badge variant="warning">{t("Sans gestionnaire")}</Badge>
                     )}
                   </td>
                   <td className="hidden px-4 py-4 text-muted-foreground lg:table-cell">
                     {fleet.creationDate
-                      ? new Date(fleet.creationDate).toLocaleDateString("fr-FR")
+                      ? new Date(fleet.creationDate).toLocaleDateString(appLocale())
                       : "—"}
                   </td>
                   <td className="px-4 py-4">
@@ -243,6 +277,20 @@ export function AdminFleetsPage() {
                           onClick={() => openEdit(fleet)}
                         >
                           <Pencil className="h-4 w-4" />
+                        </button>
+                      </Tooltip>
+                      <Tooltip label={t("Transférer à un autre gestionnaire")}>
+                        <button
+                          type="button"
+                          className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-primary"
+                          aria-label={t("Transférer à un autre gestionnaire")}
+                          onClick={() => {
+                            setTransferError(null);
+                            setTransferTo("");
+                            setTransferFleet(fleet);
+                          }}
+                        >
+                          <ArrowRightLeft className="h-4 w-4" />
                         </button>
                       </Tooltip>
                       <Tooltip label={t("Supprimer")}>
@@ -279,6 +327,24 @@ export function AdminFleetsPage() {
                 placeholder={t("Ex: Flotte Douala Nord")}
               />
             </div>
+            {!editing && (
+              <div className="space-y-2">
+                <Label>{t("Gestionnaire responsable")}</Label>
+                <select
+                  className="h-11 w-full rounded-lg border px-3 text-sm"
+                  value={form.managerId}
+                  onChange={(e) => setForm((f) => ({ ...f, managerId: e.target.value }))}
+                >
+                  <option value="">{t("Choisir un gestionnaire actif…")}</option>
+                  {activeManagers.map((m) => (
+                    <option key={m.id} value={m.id}>{managerFullName(m)}</option>
+                  ))}
+                </select>
+                {activeManagers.length === 0 && (
+                  <p className="text-xs text-muted-foreground">{t("Créez d'abord un gestionnaire sur la page « Gestionnaires ».")}</p>
+                )}
+              </div>
+            )}
             <div className="space-y-2">
               <Label>{t("Téléphone (dispatching)")}</Label>
               <PhoneInput
@@ -309,6 +375,33 @@ export function AdminFleetsPage() {
         </DialogContent>
       </Dialog>
 
+      {/* Transfert */}
+      <Dialog open={!!transferFleet} onOpenChange={(o) => !o && setTransferFleet(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("Transférer la flotte")} {transferFleet ? `« ${transferFleet.name} »` : ""}</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            {t("Véhicules, chauffeurs et plannings suivent la flotte ; ses dépenses passées restent à l'ancien gestionnaire. Une flotte avec des trajets ou affectations en cours ou prévus ne peut pas être transférée.")}
+          </p>
+          <select className="h-11 w-full rounded-lg border px-3 text-sm" value={transferTo} onChange={(e) => setTransferTo(e.target.value)}>
+            <option value="">{t("Choisir un gestionnaire actif…")}</option>
+            {activeManagers
+              .filter((m) => m.id !== transferFleet?.managerUserId)
+              .map((m) => (
+                <option key={m.id} value={m.id}>{managerFullName(m)}</option>
+              ))}
+          </select>
+          {transferError && <p className="text-sm text-destructive">{transferError}</p>}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="secondary" onClick={() => setTransferFleet(null)}>{t("Annuler")}</Button>
+            <Button disabled={!transferTo || transferring} onClick={() => void handleTransfer()}>
+              {transferring ? t("Transfert…") : t("Transférer")}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
       {/* Détails */}
       <Dialog open={!!detailFleet} onOpenChange={(o) => !o && setDetailFleet(null)}>
         <DialogContent>
@@ -323,14 +416,14 @@ export function AdminFleetsPage() {
                   <dd className="font-medium">
                     {detailFleet.managerUserId
                       ? managerNameById.get(detailFleet.managerUserId) ?? "—"
-                      : t("Non assignée")}
+                      : t("Sans gestionnaire")}
                   </dd>
                 </div>
                 <div>
                   <dt className="text-muted-foreground">{t("Créée le")}</dt>
                   <dd className="font-medium">
                     {detailFleet.creationDate
-                      ? new Date(detailFleet.creationDate).toLocaleDateString("fr-FR")
+                      ? new Date(detailFleet.creationDate).toLocaleDateString(appLocale())
                       : "—"}
                   </dd>
                 </div>
@@ -351,14 +444,14 @@ export function AdminFleetsPage() {
                     <Wallet className="h-4 w-4 text-muted-foreground" />
                     <span>
                       {detailStats.budgetAllocated != null
-                        ? `${detailStats.budgetAllocated.toLocaleString("fr-FR")} XAF`
+                        ? `${detailStats.budgetAllocated.toLocaleString(appLocale())} XAF`
                         : t("Aucun budget alloué")}
                     </span>
                   </div>
                   <div className="flex items-center gap-2 rounded-lg border bg-muted/30 p-3 text-sm">
                     <Wallet className="h-4 w-4 text-muted-foreground" />
                     <span>
-                      {(detailStats.budgetConsumed ?? 0).toLocaleString("fr-FR")} XAF {t("consommés")}
+                      {(detailStats.budgetConsumed ?? 0).toLocaleString(appLocale())} XAF {t("consommés")}
                       {detailStats.budgetAllocated
                         ? ` (${Math.round(((detailStats.budgetConsumed ?? 0) / detailStats.budgetAllocated) * 100)}%)`
                         : ""}

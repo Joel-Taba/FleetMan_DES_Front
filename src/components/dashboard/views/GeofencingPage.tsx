@@ -86,7 +86,7 @@ export function GeofencingPage() {
                             setZoneName(String(z.name ?? z.label ?? ""));
                           }}
                         >
-                          Modifier
+                          {t("Modifier")}
                         </Button>
                       </div>
                     </div>

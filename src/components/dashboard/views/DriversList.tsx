@@ -23,6 +23,10 @@ import { validateDriverCreate } from "@/lib/offline/validators/driver";
 import { driverFullName, driverInitials, driverLabel, fleetNameById, vehiclePlateById } from "@/lib/api/mappers/manager";
 import { useLang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { PhoneInput } from "@/components/ui/phone-input";
+import { driverStatusUi, DRIVER_STATUS_UI } from "@/lib/drivers/status";
+import { formatDay } from "@/lib/subscription";
+import { localDay, shiftDay } from "@/lib/dates";
 
 export function DriversList() {
   const { t } = useLang();
@@ -43,6 +47,7 @@ export function DriversList() {
     fleetId: "",
     email: "",
     phone: "",
+    hireDate: localDay(),
   });
 
   async function handleCreate(e: React.FormEvent) {
@@ -53,7 +58,8 @@ export function DriversList() {
       lastName: form.lastName.trim(),
       licenceNumber: form.licenceNumber.trim().toUpperCase(),
       email: form.email.trim() || undefined,
-      phone: form.phone.trim() || undefined,
+      phone: form.phone.trim(),
+      hireDate: form.hireDate || undefined,
     };
     const validation = validateDriverCreate(payload);
     if (!validation.ok) {
@@ -65,7 +71,10 @@ export function DriversList() {
     try {
       await createDriverOfflineAware(payload);
       setDialogOpen(false);
-      setForm({ firstName: "", lastName: "", licenceNumber: "", fleetId: fleets?.[0]?.id ?? "", email: "", phone: "" });
+      setForm({
+        firstName: "", lastName: "", licenceNumber: "", fleetId: fleets?.[0]?.id ?? "", email: "", phone: "",
+        hireDate: localDay(),
+      });
       refetch();
     } catch (err) {
       setFormError(err instanceof Error ? err.message : t("Erreur lors de la création"));
@@ -80,7 +89,8 @@ export function DriversList() {
       const name = (driverFullName(d) ?? "").toLowerCase();
       return (
         (name.includes(q) || d.licenceNumber.toLowerCase().includes(q) || (d.email ?? "").toLowerCase().includes(q)) &&
-        (status === "all" || d.status === status)
+        // Les chauffeurs partis restent consultables (historique) mais sont masqués par défaut.
+        (status === "all" ? d.status !== "LEFT" : d.status === status)
       );
     });
   }, [drivers, search, status]);
@@ -131,8 +141,18 @@ export function DriversList() {
                   </select>
                 </div>
                 <div className="space-y-2">
-                  <Label>{t("Email (optionnel)")}</Label>
-                  <Input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
+                  <Label>{t("Téléphone")}</Label>
+                  <PhoneInput value={form.phone} onChange={(phone) => setForm((f) => ({ ...f, phone }))} />
+                </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label>{t("Email (optionnel)")}</Label>
+                    <Input type="email" value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
+                  </div>
+                  <div className="space-y-2">
+                    <Label>{t("Date d'embauche")}</Label>
+                    <Input type="date" value={form.hireDate} onChange={(e) => setForm((f) => ({ ...f, hireDate: e.target.value }))} />
+                  </div>
                 </div>
                 <div className="flex justify-end gap-2">
                   <Button type="button" variant="secondary" onClick={() => setDialogOpen(false)}>{t("Annuler")}</Button>
@@ -147,9 +167,10 @@ export function DriversList() {
       <div className="mb-6 flex flex-wrap gap-3">
         <Input placeholder={t("Rechercher...")} className="max-w-xs" value={search} onChange={(e) => setSearch(e.target.value)} />
         <select className="h-11 rounded-lg border px-3 text-sm" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="all">{t("Tous statuts")}</option>
-          <option value="ACTIVE">{t("Actif")}</option>
-          <option value="INACTIVE">{t("Inactif")}</option>
+          <option value="all">{t("Tous statuts (hors partis)")}</option>
+          {Object.entries(DRIVER_STATUS_UI).map(([value, ui]) => (
+            <option key={value} value={value}>{t(ui.label)}</option>
+          ))}
         </select>
       </div>
 
@@ -166,7 +187,7 @@ export function DriversList() {
                   </div>
                   {plate && <div className="mt-3"><LicensePlate plate={plate} /></div>}
                   <div className="mt-3 flex flex-wrap gap-2">
-                    <Badge variant={d.status === "ACTIVE" ? "success" : "warning"}>{d.status}</Badge>
+                    <Badge variant={driverStatusUi(d.status).variant}>{t(driverStatusUi(d.status).label)}</Badge>
                     <Badge variant={d.onActiveTrip ? "default" : "outline"}>
                       {d.onActiveTrip ? t("En trajet") : t("Disponible")}
                     </Badge>
@@ -201,11 +222,23 @@ export function DriversList() {
                         </div>
                       </td>
                       <td className="px-4 py-3 text-xs text-muted-foreground">{d.phone ?? d.email ?? "—"}</td>
-                      <td className="px-4 py-3"><Badge variant={d.status === "ACTIVE" ? "success" : "warning"}>{d.status}</Badge></td>
                       <td className="px-4 py-3">
-                        <Badge variant={d.onActiveTrip ? "default" : "outline"}>
-                          {d.onActiveTrip ? t("En trajet") : t("Disponible")}
-                        </Badge>
+                        <Badge variant={driverStatusUi(d.status).variant}>{t(driverStatusUi(d.status).label)}</Badge>
+                        {d.currentAbsence?.endDate && (
+                          <p className="mt-1 text-xs text-muted-foreground">{t("Retour le")} {formatDay(shiftDay(d.currentAbsence.endDate, 1))}</p>
+                        )}
+                        {!d.currentAbsence && d.nextAbsence && (
+                          <p className="mt-1 text-xs text-muted-foreground">{t("Absent à partir du")} {formatDay(d.nextAbsence.startDate)}</p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        {d.status === "ACTIVE" || d.onActiveTrip ? (
+                          <Badge variant={d.onActiveTrip ? "default" : "outline"}>
+                            {d.onActiveTrip ? t("En trajet") : t("Disponible")}
+                          </Badge>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">{t("Non engageable")}</span>
+                        )}
                       </td>
                       <td className="px-4 py-3">{plate ? <LicensePlate plate={plate} /> : "—"}</td>
                       <td className="px-4 py-3">{fleetNameById(fleets ?? [], d.fleetId)}</td>

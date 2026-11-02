@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Database, Trash2, RefreshCw, Download, Upload, Info } from "lucide-react";
+import { BarChart3, CheckCircle2, Database, Download, Info, Lightbulb, ListChecks, RefreshCw, Settings2, Trash2, Upload } from "lucide-react";
 import {
   getMockDatabase,
   loadMockDatabase,
@@ -51,9 +51,9 @@ export default function DataAdminPage() {
       seedExtendedMockDatabase(config);
       localStorage.setItem("fleetman_extended_data", "true");
       loadDataInfo();
-      alert("✅ Données de démo générées : rechargez les pages du tableau de bord pour les voir.");
+      alert("Données de démo générées : rechargez les pages du tableau de bord pour les voir.");
     } catch (error) {
-      alert("❌ Erreur lors de la génération des données");
+      alert("Erreur lors de la génération des données");
       console.error(error);
     } finally {
       setGenerating(false);
@@ -61,18 +61,18 @@ export default function DataAdminPage() {
   }
 
   function handleClear() {
-    if (confirm("⚠️ Remplacer les données actuelles par le jeu de démo par défaut ?")) {
+    if (confirm("Remplacer les données actuelles par le jeu de démo par défaut ?")) {
       resetMockDatabase();
       localStorage.removeItem("fleetman_extended_data");
       loadDataInfo();
-      alert("✅ Jeu de démo par défaut restauré !");
+      alert("Jeu de démo par défaut restauré !");
     }
   }
 
   function handleExport() {
     const data = loadMockDatabase();
     if (!data) {
-      alert("⚠️ Aucune donnée à exporter");
+      alert("Aucune donnée à exporter");
       return;
     }
 
@@ -100,9 +100,9 @@ export default function DataAdminPage() {
         // Rechargement via la migration : statuts et chevauchements sont normalisés.
         getMockDatabase();
         loadDataInfo();
-        alert("✅ Données importées avec succès !");
+        alert("Données importées avec succès !");
       } catch (error) {
-        alert("❌ Erreur lors de l'import du fichier");
+        alert("Erreur lors de l'import du fichier");
         console.error(error);
       }
     };
@@ -151,7 +151,7 @@ export default function DataAdminPage() {
         {/* Status Card */}
         {dataInfo ? (
           <div className="mb-8 rounded-2xl border border-border bg-card p-6 shadow-sm">
-            <h2 className="text-lg font-semibold text-foreground mb-4">📊 Données Actuelles</h2>
+            <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-foreground"><BarChart3 className="h-5 w-5 text-primary" aria-hidden="true" /> Données Actuelles</h2>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
               <div className="rounded-lg bg-primary/5 p-3">
                 <div className="text-2xl font-bold text-primary">{dataInfo.vehicles?.length || 0}</div>
@@ -187,7 +187,7 @@ export default function DataAdminPage() {
 
         {/* Configuration */}
         <div className="mb-8 rounded-2xl border border-border bg-card p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-foreground mb-4">⚙️ Configuration de Génération</h2>
+          <h2 className="mb-4 flex items-center gap-2 text-lg font-semibold text-foreground"><Settings2 className="h-5 w-5 text-primary" aria-hidden="true" /> Configuration de Génération</h2>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {Object.entries(config).map(([key, value]) => (
               <div key={key}>
@@ -212,8 +212,9 @@ export default function DataAdminPage() {
               </div>
             ))}
           </div>
-          <div className="mt-4 text-sm text-muted-foreground">
-            💡 <strong>Astuce :</strong> Commencez avec 50-100 entrées par type pour tester rapidement, puis augmentez progressivement
+          <div className="mt-4 flex items-start gap-2 text-sm text-muted-foreground">
+            <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+            <span><strong>Astuce :</strong> Commencez avec 50-100 entrées par type pour tester rapidement, puis augmentez progressivement</span>
           </div>
         </div>
 
@@ -269,7 +270,7 @@ export default function DataAdminPage() {
 
         {/* Instructions */}
         <div className="mt-8 rounded-2xl border border-border bg-card p-6 shadow-sm">
-          <h2 className="text-lg font-semibold text-foreground mb-3">📝 Instructions</h2>
+          <h2 className="mb-3 flex items-center gap-2 text-lg font-semibold text-foreground"><ListChecks className="h-5 w-5 text-primary" aria-hidden="true" /> Instructions</h2>
           <ol className="space-y-2 text-sm text-muted-foreground list-decimal list-inside">
             <li>Configurez le nombre d&apos;entrées à générer pour chaque type de données</li>
             <li>Cliquez sur <strong>« Générer Données »</strong> pour créer et sauvegarder les données dans le localStorage</li>
@@ -282,7 +283,7 @@ export default function DataAdminPage() {
 
         {/* Recommendations */}
         <div className="mt-6 rounded-lg border border-green-200 bg-green-50 p-4">
-          <h3 className="font-semibold text-green-900 mb-2">✅ Recommandations pour les Tests</h3>
+          <h3 className="mb-2 flex items-center gap-2 font-semibold text-green-900"><CheckCircle2 className="h-4 w-4" aria-hidden="true" /> Recommandations pour les Tests</h3>
           <ul className="space-y-1 text-sm text-green-800">
             <li>• <strong>Pagination :</strong> Générez 100+ véhicules pour tester l&apos;affichage paginé</li>
             <li>• <strong>Filtres :</strong> Avec 250+ trajets, testez les filtres par statut, date, etc.</li>

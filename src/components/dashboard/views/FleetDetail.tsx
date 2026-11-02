@@ -31,15 +31,11 @@ import {
   useManagerVehicles,
 } from "@/lib/offline/hooks/useManagerResources";
 import { useOfflineEntity } from "@/lib/offline/hooks/useOfflineEntity";
-import { driverLabel, mapVehicleStatus } from "@/lib/api/mappers/manager";
+import { driverLabel, mapVehicleStatus, VEHICLE_STATUS_UI, type UiVehicleStatus } from "@/lib/api/mappers/manager";
 import { useLang } from "@/lib/i18n";
-
-const STATUS_COLORS: Record<string, string> = {
-  AVAILABLE: "#22c55e",
-  ON_TRIP: "#3b82f6",
-  MAINTENANCE: "#f59e0b",
-  OUT_OF_SERVICE: "#ef4444",
-};
+import { codeLabel } from "@/lib/labels";
+import { driverStatusUi } from "@/lib/drivers/status";
+import { appLocale } from "@/lib/i18n-messages";
 
 export function FleetDetail({ id }: { id: string }) {
   const { t } = useLang();
@@ -59,13 +55,17 @@ export function FleetDetail({ id }: { id: string }) {
   const fleetTrips = (trips ?? []).filter((tr) => tr.fleetId === id);
 
   const statusChart = useMemo(() => {
-    const counts: Record<string, number> = {};
+    const counts: Partial<Record<UiVehicleStatus, number>> = {};
     fleetVehicles.forEach((v) => {
       const s = mapVehicleStatus(v.status);
       counts[s] = (counts[s] ?? 0) + 1;
     });
-    return Object.entries(counts).map(([name, value]) => ({ name, value }));
-  }, [fleetVehicles]);
+    return (Object.entries(counts) as [UiVehicleStatus, number][]).map(([status, value]) => ({
+      name: t(VEHICLE_STATUS_UI[status].label),
+      value,
+      color: VEHICLE_STATUS_UI[status].color,
+    }));
+  }, [fleetVehicles, t]);
 
   const kpiTrend = useMemo(
     () =>
@@ -87,7 +87,7 @@ export function FleetDetail({ id }: { id: string }) {
                 <h1 className="font-display text-3xl font-bold">{fleet.name}</h1>
                 <p className="mt-2 text-white/80">
                   {t("Créée le")}{" "}
-                  {fleet.creationDate ? new Date(fleet.creationDate).toLocaleDateString("fr-FR") : "—"}
+                  {fleet.creationDate ? new Date(fleet.creationDate).toLocaleDateString(appLocale()) : "—"}
                 </p>
                 <div className="mt-4 flex flex-wrap gap-4 text-sm">
                   <span>{fleet.vehicleCount ?? fleetVehicles.length} {t("véhicules")}</span>
@@ -111,7 +111,7 @@ export function FleetDetail({ id }: { id: string }) {
                 <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">{t("Utilisation")}</p><p className="text-2xl font-bold">{kpi?.availabilityRate != null ? `${Number(kpi.availabilityRate).toFixed(0)}%` : "—"}</p></CardContent></Card>
                 <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">{t("Distance (période)")}</p><p className="text-2xl font-bold">{kpi?.totalKm != null ? `${Number(kpi.totalKm).toLocaleString()} km` : "—"}</p></CardContent></Card>
                 <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">{t("Coût/km")}</p><p className="text-2xl font-bold">{kpi?.costPerKm != null ? `${Number(kpi.costPerKm).toFixed(0)} XAF` : "—"}</p></CardContent></Card>
-                <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">{t("Trajets actifs")}</p><p className="text-2xl font-bold">{fleetTrips.filter((tr) => tr.status === "DEPARTED" || tr.status === "RETURNING").length}</p></CardContent></Card>
+                <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">{t("Trajets actifs")}</p><p className="text-2xl font-bold">{fleetTrips.filter((tr) => tr.status === "DEPARTED" || tr.status === "ARRIVED").length}</p></CardContent></Card>
               </div>
 
               <div className="grid gap-6 lg:grid-cols-2">
@@ -123,7 +123,7 @@ export function FleetDetail({ id }: { id: string }) {
                         <PieChart>
                           <Pie data={statusChart} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
                             {statusChart.map((entry) => (
-                              <Cell key={entry.name} fill={STATUS_COLORS[entry.name] ?? "#94a3b8"} />
+                              <Cell key={entry.name} fill={entry.color} />
                             ))}
                           </Pie>
                           <Tooltip />
@@ -160,7 +160,7 @@ export function FleetDetail({ id }: { id: string }) {
                 {fleetVehicles.map((v) => (
                   <Link key={v.id} href={`/dashboard/manager/vehicles/${v.id}`} className="flex items-center justify-between rounded-lg border p-3 hover:border-primary/40">
                     <LicensePlate plate={v.licensePlate} />
-                    <Badge>{mapVehicleStatus(v.status)}</Badge>
+                    <Badge variant={VEHICLE_STATUS_UI[mapVehicleStatus(v.status)].variant}>{t(VEHICLE_STATUS_UI[mapVehicleStatus(v.status)].label)}</Badge>
                   </Link>
                 ))}
               </div>
@@ -174,7 +174,7 @@ export function FleetDetail({ id }: { id: string }) {
                       <p className="font-medium">{driverLabel(d)}</p>
                       <p className="text-xs text-muted-foreground">{t("Permis")} : {d.licenceNumber}</p>
                     </div>
-                    <Badge variant={d.status === "ACTIVE" ? "success" : "warning"}>{d.status}</Badge>
+                    <Badge variant={driverStatusUi(d.status).variant}>{t(driverStatusUi(d.status).label)}</Badge>
                   </Link>
                 ))}
               </div>

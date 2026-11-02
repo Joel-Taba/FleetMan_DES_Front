@@ -7,7 +7,7 @@ export const metadata = {
 
 export default function ResetPasswordPage() {
   return (
-    <Suspense fallback={<p className="text-muted-foreground">Chargement...</p>}>
+    <Suspense fallback={<p className="text-muted-foreground">…</p>}>
       <ResetPasswordForm />
     </Suspense>
   );

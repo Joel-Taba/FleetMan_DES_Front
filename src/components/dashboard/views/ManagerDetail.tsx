@@ -2,15 +2,15 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Mail, Phone, Truck, Users, X } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft, Mail, Phone, Truck, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DataGate } from "../DataGate";
 import { useApiQuery } from "@/hooks/use-api-query";
 import { ApiError } from "@/lib/api/mock-wrapper";
-import { fetchFleetManager, fetchManagerFleets, unassignFleetFromManager } from "@/lib/api/admin";
+import { assignFleetsToManager, fetchFleetManager, fetchFleetManagers, fetchManagerFleets } from "@/lib/api/admin";
 import type { FleetResponse } from "@/lib/api/types/manager";
 import {
   formatLastLogin,
@@ -18,7 +18,9 @@ import {
   managerInitials,
   managerIsActive,
 } from "@/lib/api/mappers/admin";
+import { DocumentDossier } from "../DocumentDossier";
 import { useLang } from "@/lib/i18n";
+import { codeLabel } from "@/lib/labels";
 
 export function ManagerDetail({ id }: { id: string }) {
   const { t } = useLang();
@@ -27,9 +29,16 @@ export function ManagerDetail({ id }: { id: string }) {
     () => fetchManagerFleets(id),
     [id]
   );
+  const { data: managers } = useApiQuery(fetchFleetManagers, []);
+  // Transfert d'une flotte vers un autre gestionnaire actif de l'entreprise (il n'y a plus de
+  // flotte « libérée » sans responsable).
   const [unassignTarget, setUnassignTarget] = useState<FleetResponse | null>(null);
+  const [transferTo, setTransferTo] = useState("");
   const [unassigning, setUnassigning] = useState(false);
   const [unassignError, setUnassignError] = useState<string | null>(null);
+  const transferCandidates = (managers ?? []).filter(
+    (m) => m.id !== id && (m.accountStatus ?? (m.isActive === false ? "SUSPENDED" : "ACTIVE")) === "ACTIVE"
+  );
   // Garde synchrone anti double-clic : `disabled={loading}` ne prend effet qu'au
   // prochain rendu React, donc un double-clic rapide peut envoyer deux requêtes
   // avant que le bouton ne soit désactivé.
@@ -38,17 +47,18 @@ export function ManagerDetail({ id }: { id: string }) {
   const active = manager ? managerIsActive(manager) : false;
 
   async function handleUnassign() {
-    if (!unassignTarget) return;
+    if (!unassignTarget || !transferTo) return;
     if (unassignInFlightRef.current) return;
     unassignInFlightRef.current = true;
     setUnassigning(true);
     setUnassignError(null);
     try {
-      await unassignFleetFromManager(id, unassignTarget.id);
+      await assignFleetsToManager(transferTo, [unassignTarget.id]);
       setUnassignTarget(null);
+      setTransferTo("");
       refetchFleets();
     } catch (err) {
-      setUnassignError(err instanceof ApiError ? err.message : t("Désassignation impossible."));
+      setUnassignError(err instanceof ApiError ? err.message : t("Transfert impossible."));
     } finally {
       unassignInFlightRef.current = false;
       setUnassigning(false);
@@ -76,7 +86,7 @@ export function ManagerDetail({ id }: { id: string }) {
                   <h2 className="font-display text-xl font-bold">{managerFullName(manager)}</h2>
                   <p className="text-muted-foreground">{manager.companyName ?? "—"}</p>
                   <Badge className="mt-2" variant={active ? "success" : "muted"}>
-                    {active ? t("Actif") : t("Inactif")}
+                    {active ? t("Actif") : t("Suspendu ou clôturé")}
                   </Badge>
                 </div>
               </CardContent>
@@ -101,11 +111,11 @@ export function ManagerDetail({ id }: { id: string }) {
               <CardContent className="space-y-3">
                 <p className="text-sm">
                   <span className="text-muted-foreground">{t("Service :")} </span>
-                  {manager.service ?? "FLEET_MANAGEMENT"}
+                  {codeLabel(manager.service ?? "FLEET_MANAGEMENT")}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {(manager.roles ?? []).map((r) => (
-                    <Badge key={r} variant="outline">{r}</Badge>
+                    <Badge key={r} variant="outline">{codeLabel(r)}</Badge>
                   ))}
                   {(manager.roles ?? []).length === 0 && (
                     <span className="text-sm text-muted-foreground">—</span>
@@ -113,6 +123,8 @@ export function ManagerDetail({ id }: { id: string }) {
                 </div>
               </CardContent>
             </Card>
+
+            <DocumentDossier kind="manager" targetId={id} canSubmit canReview />
 
             <Card>
               <CardHeader>
@@ -152,14 +164,13 @@ export function ManagerDetail({ id }: { id: string }) {
                             type="button"
                             variant="ghost"
                             size="sm"
-                            className="text-destructive hover:text-destructive"
                             onClick={() => {
                               setUnassignError(null);
                               setUnassignTarget(fleet);
                             }}
                           >
-                            <X className="mr-1 h-3.5 w-3.5" />
-                            {t("Désassigner")}
+                            <ArrowRightLeft className="mr-1 h-3.5 w-3.5" />
+                            {t("Transférer")}
                           </Button>
                         </div>
                       </li>
@@ -172,22 +183,29 @@ export function ManagerDetail({ id }: { id: string }) {
         )}
       </DataGate>
 
-      <ConfirmDialog
-        open={unassignTarget != null}
-        onOpenChange={(open) => {
-          if (!open) setUnassignTarget(null);
-        }}
-        title={t("Désassigner cette flotte ?")}
-        description={
-          unassignTarget
-            ? `${t("La flotte")} « ${unassignTarget.name} » ${t("sera libérée et pourra être assignée à un autre gestionnaire.")}`
-            : ""
-        }
-        confirmLabel={t("Désassigner")}
-        variant="destructive"
-        loading={unassigning}
-        onConfirm={handleUnassign}
-      />
+      <Dialog open={unassignTarget != null} onOpenChange={(open) => !open && setUnassignTarget(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("Transférer la flotte")} {unassignTarget ? `« ${unassignTarget.name} »` : ""}</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            {t("Véhicules, chauffeurs et plannings suivent la flotte ; ses dépenses passées restent à l'ancien gestionnaire. Une flotte avec des trajets ou affectations en cours ou prévus ne peut pas être transférée.")}
+          </p>
+          <select className="h-11 w-full rounded-lg border px-3 text-sm" value={transferTo} onChange={(e) => setTransferTo(e.target.value)}>
+            <option value="">{t("Choisir un gestionnaire actif…")}</option>
+            {transferCandidates.map((m) => (
+              <option key={m.id} value={m.id}>{managerFullName(m)}</option>
+            ))}
+          </select>
+          {unassignError && <p className="text-sm text-destructive">{unassignError}</p>}
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="secondary" onClick={() => setUnassignTarget(null)}>{t("Annuler")}</Button>
+            <Button disabled={!transferTo || unassigning} onClick={() => void handleUnassign()}>
+              {unassigning ? t("Transfert…") : t("Transférer")}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

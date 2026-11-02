@@ -14,6 +14,7 @@ import { createMaintenanceOfflineAware } from "@/lib/offline/mutations/operation
 import { useManagerMaintenances, useManagerVehicles } from "@/lib/offline/hooks/useManagerResources";
 import { useLang } from "@/lib/i18n";
 import { parseDecimalInput, validateDecimalInput } from "@/lib/numeric-input";
+import { appLocale } from "@/lib/i18n-messages";
 
 export function OperationsMaintenances() {
   const { t } = useLang();
@@ -72,7 +73,7 @@ export function OperationsMaintenances() {
                   onChange={(e) => setForm((f) => ({ ...f, vehicleId: e.target.value }))}
                 >
                   <option value="">{t("Sélectionner un véhicule")}</option>
-                  {(vehicles ?? []).map((v) => (
+                  {(vehicles ?? []).filter((v) => v.status !== "RETIRED").map((v) => (
                     <option key={v.id} value={v.id}>{v.licensePlate} — {v.brand} {v.model}</option>
                   ))}
                 </select>
@@ -130,7 +131,7 @@ export function OperationsMaintenances() {
               {(maintenances ?? []).map((m) => (
                 <tr key={m.id} className="border-t">
                   <td className="px-4 py-3 align-middle whitespace-nowrap">
-                    {m.dateTime ? new Date(m.dateTime).toLocaleString("fr-FR") : "—"}
+                    {m.dateTime ? new Date(m.dateTime).toLocaleString(appLocale()) : "—"}
                   </td>
                   <td className="px-4 py-3 align-middle"><LicensePlate plate={m.vehicleRegistration ?? "—"} /></td>
                   <td className="px-4 py-3 align-middle font-medium">{m.subject}</td>

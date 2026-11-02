@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Search, RotateCcw, Check, AlertTriangle } from "lucide-react";
+import { ArrowLeft, Search, RotateCcw, Check, AlertTriangle, Package, Users } from "lucide-react";
 import { PageHeader } from "../PageHeader";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -91,7 +91,7 @@ export function TripReturnForm() {
     setShowSuggestions(false);
     try {
       const found = await fetchTripByCodeOfflineAware(query.toUpperCase());
-      if (found.status === "COMPLETED" || found.status === "CANCELLED") {
+      if (found.status === "COMPLETED" || found.status === "CANCELLED" || found.status === "MISSED") {
         setSearchError(`Ce trajet est déjà ${tripStatusLabel(found.status).toLowerCase()}.`);
       } else if (found.status === "SCHEDULED") {
         // Même règle que le backend : le retour suit un départ enregistré.
@@ -207,7 +207,7 @@ export function TripReturnForm() {
           href="/dashboard/manager/trips"
           className="mb-4 inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-primary"
         >
-          <ArrowLeft className="h-4 w-4" /> Trajets
+          <ArrowLeft className="h-4 w-4" /> {t("Trajets")}
         </Link>
         <PageHeader
           title={t("Enregistrer un retour")}
@@ -218,12 +218,12 @@ export function TripReturnForm() {
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
-            <Search className="h-5 w-5" /> Rechercher le trajet par code
+            <Search className="h-5 w-5" /> {t("Rechercher le trajet par code")}
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-xs text-muted-foreground">
-            Le préfixe <span className="font-mono">{TRIP_CODE_PREFIX}</span> est prérempli — complétez uniquement le numéro (ex. 0001).
+            {t("Le préfixe")} <span className="font-mono">{TRIP_CODE_PREFIX}</span> {t("est prérempli — complétez uniquement le numéro (ex. 0001).")}
           </p>
           <div className="flex gap-3">
             <div className="relative max-w-xs flex-1" ref={suggestionsRef}>
@@ -312,18 +312,22 @@ export function TripReturnForm() {
                   <p className="text-xs text-muted-foreground">{t("Mission")}</p>
                   <p className="font-medium">{trip.missionObject ?? "—"}</p>
                 </div>
-                {trip.missionCost != null && (
-                  <div>
-                    <p className="text-xs text-muted-foreground">{t("Coût mission")}</p>
-                    <p className="font-medium">{trip.missionCost.toLocaleString()} FCFA</p>
-                  </div>
-                )}
+                <div>
+                  <p className="text-xs text-muted-foreground">{t("Destination")}</p>
+                  <p className="font-medium">
+                    {trip.destinationLocation ?? "—"}
+                    {trip.arrivedAt ? ` — ${t("livré le")} ${trip.arrivedAt.replace("T", " ").slice(0, 16)}` : ""}
+                  </p>
+                </div>
                 {trip.details && trip.details.length > 0 && (
                   <div>
                     <p className="text-xs text-muted-foreground">{t("Détails mission")}</p>
                     {trip.details.map((d) => (
-                      <p key={d.id} className="font-medium">
-                        {d.itemType === "PASSENGER" ? "👥" : "📦"} {d.description ?? d.itemType} × {d.departureQuantity ?? d.quantity}
+                      <p key={d.id} className="flex items-center gap-1.5 font-medium">
+                        {d.itemType === "PASSENGER"
+                          ? <Users className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                          : <Package className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+                        {d.description ?? d.itemType} × {d.departureQuantity ?? d.quantity}{d.deliveredQuantity != null ? ` (${t("livré")} : ${d.deliveredQuantity})` : ""}
                       </p>
                     ))}
                   </div>
@@ -335,7 +339,7 @@ export function TripReturnForm() {
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2">
-                <Check className="h-5 w-5" /> Données de retour
+                <Check className="h-5 w-5" /> {t("Données de retour")}
               </CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -394,7 +398,7 @@ export function TripReturnForm() {
                     if (fuel?.consumed == null) return null;
                     return (
                       <p className="text-xs text-success">
-                        → Consommation calculée : <strong>{fuel.consumed.toFixed(1).replace(".", ",")} L</strong>
+                        {t("→ Consommation calculée :")} <strong>{fuel.consumed.toFixed(1).replace(".", ",")} L</strong>
                       </p>
                     );
                   })()}

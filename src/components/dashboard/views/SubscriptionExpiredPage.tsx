@@ -16,7 +16,7 @@ export function SubscriptionExpiredPage() {
     <div className="mx-auto max-w-lg py-12">
       <PageHeader
         title={t("Abonnement expiré")}
-        description={t("Votre accès aux fonctionnalités manager est suspendu.")}
+        description={t("L'abonnement de votre entreprise ne permet plus d'utiliser les fonctionnalités de gestion.")}
       />
       <Card className="border-destructive/30">
         <CardContent className="flex flex-col items-center gap-4 p-8 text-center">
@@ -24,16 +24,21 @@ export function SubscriptionExpiredPage() {
           <p className="text-sm text-muted-foreground">
             {subscription?.subscriptionStatus === "SUSPENDED"
               ? t("Votre compte a été suspendu. Contactez le support FleetMan.")
-              : t("La période d'abonnement et de grâce est terminée. Renouvelez votre plan pour reprendre l'activité.")}
+              : t("La période d'abonnement et de grâce est terminée. L'administrateur de votre entreprise doit renouveler le plan pour reprendre l'activité.")}
           </p>
           {subscription?.planName && (
             <p className="text-sm">
               {t("Plan")} : <strong>{subscription.planName}</strong>
             </p>
           )}
-          <Button asChild variant="secondary">
-            <Link href="/dashboard/manager/settings">{t("Mon compte")}</Link>
-          </Button>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button asChild>
+              <Link href="/dashboard/manager/subscription">{t("Voir l'abonnement de l'entreprise")}</Link>
+            </Button>
+            <Button asChild variant="secondary">
+              <Link href="/dashboard/manager/settings">{t("Mon compte")}</Link>
+            </Button>
+          </div>
         </CardContent>
       </Card>
     </div>

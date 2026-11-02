@@ -1,5 +1,7 @@
 "use client";
 
+import { IncidentDeclareForm, type IncidentFormValues } from "../IncidentDeclareForm";
+import { readBrowserOnline } from "@/lib/offline/network/online";
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -13,6 +15,7 @@ import {
   declareMaintenanceOfflineAware,
 } from "@/lib/offline/mutations/driver-declarations";
 import { useLang } from "@/lib/i18n";
+import { codeLabel } from "@/lib/labels";
 
 type FormKind = "incident" | "fuel" | "maintenance";
 
@@ -20,15 +23,7 @@ const config: Record<
   FormKind,
   { title: string; submit: string; fields: { name: string; label: string; type?: string; as?: "select"; options?: string[] }[] }
 > = {
-  incident: {
-    title: "Signaler un incident",
-    submit: "Envoyer le signalement",
-    fields: [
-      { name: "severity", label: "Gravité", as: "select", options: ["LOW", "MEDIUM", "HIGH", "CRITICAL"] },
-      { name: "description", label: "Description", type: "textarea" },
-      { name: "location", label: "Lieu (optionnel)" },
-    ],
-  },
+  incident: { title: "Signaler un incident", submit: "Envoyer le signalement", fields: [] },
   fuel: {
     title: "Déclarer un plein",
     submit: "Enregistrer le plein",
@@ -56,7 +51,22 @@ export function DriverDeclarationForm({ kind }: { kind: FormKind }) {
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [incidentId, setIncidentId] = useState<string | null>(null);
   const c = config[kind];
+
+  async function submitIncident(values: IncidentFormValues) {
+    setSubmitting(true);
+    setError(null);
+    try {
+      const created = await declareIncidentOfflineAware(values);
+      setIncidentId(created?.id ?? null);
+      setSubmitted(true);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("Échec de l'envoi."));
+    } finally {
+      setSubmitting(false);
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -64,14 +74,7 @@ export function DriverDeclarationForm({ kind }: { kind: FormKind }) {
     setSubmitting(true);
     setError(null);
     try {
-      if (kind === "incident") {
-        await declareIncidentOfflineAware({
-          type: "BREAKDOWN",
-          severity: String(form.get("severity") ?? "MEDIUM"),
-          description: String(form.get("description") ?? ""),
-          location: String(form.get("location") ?? ""),
-        });
-      } else if (kind === "fuel") {
+      if (kind === "fuel") {
         await declareFuelOfflineAware({
           liters: Number(form.get("liters") ?? 0),
           amount: Number(form.get("amount") ?? 0),
@@ -103,7 +106,12 @@ export function DriverDeclarationForm({ kind }: { kind: FormKind }) {
         <p className="mt-2 text-sm text-muted-foreground">
           {t("Votre gestionnaire sera notifié sous peu.")}
         </p>
-        <Button className="mt-6" onClick={() => router.push("/dashboard/driver/declarations")}>
+        {kind === "incident" && incidentId && readBrowserOnline() ? (
+          <Button className="mt-6" onClick={() => router.push(`/dashboard/driver/incidents/${incidentId}`)}>
+            {t("Ajouter des photos au dossier")}
+          </Button>
+        ) : null}
+        <Button className="mt-3" variant="outline" onClick={() => router.push("/dashboard/driver/declarations")}>
           {t("Retour aux déclarations")}
         </Button>
       </div>
@@ -117,9 +125,12 @@ export function DriverDeclarationForm({ kind }: { kind: FormKind }) {
         className="inline-flex items-center gap-2 text-sm text-muted-foreground"
       >
         <ArrowLeft className="h-4 w-4" />
-        Retour
+        {t("Retour")}
       </Link>
       <h1 className="font-display text-xl font-bold">{t(c.title)}</h1>
+      {kind === "incident" ? (
+        <IncidentDeclareForm onSubmit={(v) => void submitIncident(v)} submitting={submitting} error={error} submitLabel={t(c.submit)} />
+      ) : (
       <form className="space-y-4" onSubmit={(e) => void handleSubmit(e)}>
         {c.fields.map((f) => (
           <div key={f.name}>
@@ -133,7 +144,7 @@ export function DriverDeclarationForm({ kind }: { kind: FormKind }) {
               >
                 {f.options?.map((o) => (
                   <option key={o} value={o}>
-                    {o}
+                    {/^[A-Z_]+$/.test(o) ? codeLabel(o) : t(o)}
                   </option>
                 ))}
               </select>
@@ -158,9 +169,10 @@ export function DriverDeclarationForm({ kind }: { kind: FormKind }) {
         ))}
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
         <Button type="submit" variant="success" className="w-full" disabled={submitting}>
-          {submitting ? "Envoi…" : c.submit}
+          {submitting ? t("Envoi…") : t(c.submit)}
         </Button>
       </form>
+      )}
     </div>
   );
 }

@@ -7,14 +7,19 @@ import { getCurrentUser } from "@/lib/auth/session";
 
 const ALLOWED_WHEN_BLOCKED = [
   "/dashboard/manager/settings",
+  "/dashboard/manager/subscription",
   "/dashboard/manager/subscription-expired",
+  "/dashboard/admin/subscription",
+  "/dashboard/admin/settings",
 ];
 
 export function SubscriptionGuard({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const pathname = usePathname();
   const user = getCurrentUser();
-  const isManager = user?.roles?.includes("FLEET_MANAGER");
+  const roles = user?.roles ?? [];
+  const isAdmin = roles.includes("FLEET_ADMIN") && !roles.includes("FLEET_SUPER_ADMIN");
+  const isManager = roles.includes("FLEET_MANAGER") || isAdmin;
   const { subscription, loading, accessAllowed } = usePlanFeatures();
 
   useEffect(() => {
@@ -23,9 +28,10 @@ export function SubscriptionGuard({ children }: { children: React.ReactNode }) {
       (p) => pathname === p || pathname.startsWith(`${p}/`)
     );
     if (!accessAllowed && !allowed) {
-      router.replace("/dashboard/manager/subscription-expired");
+      // L'administrateur renouvelle lui-même ; un gestionnaire est invité à le contacter.
+      router.replace(isAdmin ? "/dashboard/admin/subscription" : "/dashboard/manager/subscription-expired");
     }
-  }, [isManager, loading, subscription, accessAllowed, pathname, router]);
+  }, [isManager, isAdmin, loading, subscription, accessAllowed, pathname, router]);
 
   return <>{children}</>;
 }

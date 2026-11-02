@@ -10,10 +10,21 @@ export type CreateIncidentInput = {
   type: string;
   description?: string;
   severity?: string;
-  cost?: number;
+  estimatedCost?: number;
   vehicleId: string;
   driverId?: string;
   reportedBy?: string;
+  /** Date réelle de l'incident, s'il est déclaré après coup. */
+  occurredAt?: string;
+  vehicleDrivable?: boolean;
+  locationLabel?: string;
+  injuries?: boolean;
+  injuriesCount?: number;
+  thirdPartyInvolved?: boolean;
+  thirdPartyName?: string;
+  thirdPartyPlate?: string;
+  thirdPartyInsurer?: string;
+  thirdPartyContact?: string;
 };
 
 export type CreateMaintenanceInput = {
@@ -49,55 +60,13 @@ export async function createIncidentOfflineAware(
       status: "OPEN",
       incidentDateTime: new Date().toISOString(),
       resolvedAt: null,
-      cost: body.cost ?? null,
+      cost: null,
       isCritical: body.severity === "CRITICAL",
       isOpen: true,
       vehicleId: body.vehicleId,
       vehicleRegistration: null,
       driverId: body.driverId ?? null,
       driverFullName: null,
-    }),
-  });
-}
-
-export async function updateIncidentStatusOfflineAware(
-  id: string,
-  status: string
-): Promise<IncidentResponse> {
-  const existing = await getEntity<IncidentResponse>("incident", id);
-  return executeOfflineMutation({
-    method: "PATCH",
-    path: `/api/v1/operations/incidents/${id}/status`,
-    body: { status },
-    entityType: "incident",
-    clientEntityId: id,
-    beforeOffline: async () => {
-      if (existing) {
-        await upsertEntity("incident", id, {
-          ...existing,
-          status,
-          isOpen: status === "OPEN",
-          resolvedAt: status === "RESOLVED" ? new Date().toISOString() : null,
-        });
-      }
-    },
-    optimistic: () => ({
-      ...(existing ?? {
-        id,
-        type: "BREAKDOWN",
-        description: "",
-        severity: "MEDIUM",
-        incidentDateTime: new Date().toISOString(),
-        cost: null,
-        isCritical: false,
-        vehicleId: "",
-        vehicleRegistration: null,
-        driverId: null,
-        driverFullName: null,
-      }),
-      status,
-      isOpen: status === "OPEN",
-      resolvedAt: status === "RESOLVED" ? new Date().toISOString() : null,
     }),
   });
 }

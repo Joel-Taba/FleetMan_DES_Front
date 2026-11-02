@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { Search, ChevronLeft, ChevronRight, Eye, Plus, Truck, Check, X, Trash2 } from "lucide-react";
+import { Search, ChevronLeft, ChevronRight, Eye, Plus, Truck, Pause, Play, Archive } from "lucide-react";
 import { PageHeader } from "../PageHeader";
 import { DataGate } from "../DataGate";
 import { Input } from "@/components/ui/input";
@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Tooltip } from "@/components/ui/tooltip";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -23,27 +24,32 @@ import {
 import {
   assignFleetsToManager,
   deleteFleetManager,
+  reactivateFleetManager,
+  suspendFleetManager,
   fetchAdminFleets,
   fetchFleetManagers,
   fetchManagerFleets,
 } from "@/lib/api/admin";
 import { isPasswordStrong } from "@/lib/password";
 import type { FleetResponse } from "@/lib/api/types/manager";
+import type { AdminUserDetail } from "@/lib/api/types/admin";
 import {
   createFleetManagerOfflineAware,
-  toggleFleetManagerOfflineAware,
 } from "@/lib/offline/mutations/admin-mutations";
 import { useAdminEntityList } from "@/lib/offline/hooks/useAdminEntityList";
 import {
   formatLastLogin,
   managerFullName,
   managerInitials,
-  managerIsActive,
 } from "@/lib/api/mappers/admin";
 import { ApiError } from "@/lib/api/mock-wrapper";
 import { useLang } from "@/lib/i18n";
 
 const PHONE_REGEX = /^\+?[0-9]{8,15}$/;
+
+function accountStatusOf(m: AdminUserDetail): "ACTIVE" | "SUSPENDED" | "CLOSED" {
+  return m.accountStatus ?? (m.isActive === false ? "SUSPENDED" : "ACTIVE");
+}
 
 export function ManagersManagement() {
   const { t } = useLang();
@@ -65,7 +71,6 @@ export function ManagersManagement() {
   const [lastName, setLastName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
-  const [companyName, setCompanyName] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
 
@@ -89,28 +94,36 @@ export function ManagersManagement() {
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const deleteInFlightRef = useRef(false);
 
+  const managerNameById = useMemo(
+    () => new Map((managers ?? []).map((m) => [m.id, managerFullName(m)])),
+    [managers]
+  );
+
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
     return (managers ?? []).filter((m) => {
       const name = managerFullName(m).toLowerCase();
-      const active = managerIsActive(m);
+      const status = accountStatusOf(m);
       const matchSearch =
         name.includes(q) ||
         (m.email ?? "").toLowerCase().includes(q) ||
         (m.companyName ?? "").toLowerCase().includes(q);
-      const matchStatus =
-        statusFilter === "all" ||
-        (statusFilter === "active" && active) ||
-        (statusFilter === "inactive" && !active);
+      // Les comptes clôturés restent consultables mais sont masqués par défaut.
+      const matchStatus = statusFilter === "all" ? status !== "CLOSED" : status === statusFilter;
       return matchSearch && matchStatus;
     });
   }, [managers, search, statusFilter]);
 
-  async function handleToggle(id: string) {
+  const [suspendTarget, setSuspendTarget] = useState<{ id: string; name: string } | null>(null);
+  const [suspendReason, setSuspendReason] = useState("");
+
+  async function handleStatus(id: string, action: () => Promise<void>) {
     setTogglingId(id);
     setToggleError(null);
     try {
-      await toggleFleetManagerOfflineAware(id);
+      await action();
+      setSuspendTarget(null);
+      setSuspendReason("");
       await refetch();
     } catch (err) {
       setToggleError(
@@ -132,7 +145,7 @@ export function ManagersManagement() {
       setDeleteTarget(null);
       await refetch();
     } catch (err) {
-      setDeleteError(err instanceof ApiError ? err.message : t("Suppression impossible."));
+      setDeleteError(err instanceof ApiError ? err.message : t("Clôture impossible."));
     } finally {
       deleteInFlightRef.current = false;
       setDeleting(false);
@@ -144,7 +157,6 @@ export function ManagersManagement() {
     setLastName("");
     setEmail("");
     setPhone("");
-    setCompanyName("");
     setPassword("");
     setConfirm("");
     setCreateError(null);
@@ -156,10 +168,6 @@ export function ManagersManagement() {
     setCreateError(null);
     if (!firstName.trim() && !lastName.trim()) {
       setCreateError(t("Le prénom ou le nom doit être renseigné."));
-      return;
-    }
-    if (!companyName.trim()) {
-      setCreateError(t("Le nom de l'entreprise est obligatoire."));
       return;
     }
     if (!PHONE_REGEX.test(phone.trim())) {
@@ -191,7 +199,6 @@ export function ManagersManagement() {
         phone: phone.trim(),
         firstName,
         lastName,
-        companyName: companyName.trim(),
       });
       setCreateOpen(false);
       resetCreateForm();
@@ -213,8 +220,10 @@ export function ManagersManagement() {
         fetchAdminFleets(),
         fetchManagerFleets(manager.id),
       ]);
-      setAllFleets(fleets);
-      setSelectedFleetIds(new Set(managerFleets.map((f) => f.id)));
+      // Seules les flottes confiées à un autre gestionnaire peuvent lui être transférées.
+      const own = new Set(managerFleets.map((f) => f.id));
+      setAllFleets(fleets.filter((f) => !own.has(f.id)));
+      setSelectedFleetIds(new Set());
     } catch (err) {
       setAssignError(err instanceof ApiError ? err.message : t("Chargement des flottes impossible."));
     } finally {
@@ -242,7 +251,7 @@ export function ManagersManagement() {
       setAssignTarget(null);
       refetch();
     } catch (err) {
-      setAssignError(err instanceof ApiError ? err.message : t("Assignation impossible."));
+      setAssignError(err instanceof ApiError ? err.message : t("Transfert impossible."));
     } finally {
       assignInFlightRef.current = false;
       setAssigning(false);
@@ -253,7 +262,7 @@ export function ManagersManagement() {
     <div>
       <PageHeader
         title={t("Gestionnaires de Flottes")}
-        description={t("Supervisez les managers de votre tenant.")}
+        description={t("Les gestionnaires de votre entreprise : confiez-leur des flottes, suspendez ou clôturez leur compte.")}
       >
         <Dialog
           open={createOpen}
@@ -281,15 +290,9 @@ export function ManagersManagement() {
                 <Label htmlFor="mgr-nom">{t("Nom")}</Label>
                 <Input id="mgr-nom" value={lastName} onChange={(e) => setLastName(e.target.value)} />
               </div>
-              <div className="col-span-2 space-y-2">
-                <Label htmlFor="mgr-entreprise">{t("Nom de l'entreprise")}</Label>
-                <Input
-                  id="mgr-entreprise"
-                  required
-                  value={companyName}
-                  onChange={(e) => setCompanyName(e.target.value)}
-                />
-              </div>
+              <p className="col-span-2 text-xs text-muted-foreground">
+                {t("Le gestionnaire rejoint votre entreprise ; vous lui confierez ensuite des flottes.")}
+              </p>
               <div className="col-span-2 space-y-2">
                 <Label htmlFor="mgr-email">{t("Email")}</Label>
                 <Input
@@ -360,9 +363,10 @@ export function ManagersManagement() {
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value)}
         >
-          <option value="all">{t("Tous")}</option>
-          <option value="active">{t("Actifs")}</option>
-          <option value="inactive">{t("Inactifs")}</option>
+          <option value="all">{t("Tous (hors clôturés)")}</option>
+          <option value="ACTIVE">{t("Actifs")}</option>
+          <option value="SUSPENDED">{t("Suspendus")}</option>
+          <option value="CLOSED">{t("Clôturés")}</option>
         </select>
       </div>
 
@@ -375,7 +379,7 @@ export function ManagersManagement() {
             <thead className="border-b bg-muted/50 text-left [&_th]:px-4 [&_th]:py-3 [&_th]:font-medium">
               <tr>
                 <th>{t("Manager")}</th>
-                <th className="hidden md:table-cell">{t("Organisation")}</th>
+                <th className="hidden md:table-cell">{t("Flottes")}</th>
                 <th>{t("Statut")}</th>
                 <th className="hidden lg:table-cell">{t("Inscription")}</th>
                 <th className="text-right">{t("Actions")}</th>
@@ -383,7 +387,7 @@ export function ManagersManagement() {
             </thead>
             <tbody>
               {filtered.map((m, i) => {
-                const active = managerIsActive(m);
+                const status = accountStatusOf(m);
                 return (
                   <tr key={m.id} className={i % 2 ? "bg-muted/20" : ""}>
                     <td className="px-4 py-4">
@@ -398,43 +402,61 @@ export function ManagersManagement() {
                       </div>
                     </td>
                     <td className="hidden px-4 py-4 md:table-cell">
-                      {m.companyName ?? "—"}
+                      {m.fleetCount ?? 0}
                     </td>
                     <td className="px-4 py-4">
-                      <Badge variant={active ? "success" : "muted"}>
-                        {active ? t("Actif") : t("Inactif")}
+                      <Badge variant={status === "ACTIVE" ? "success" : status === "SUSPENDED" ? "warning" : "muted"}>
+                        {status === "ACTIVE" ? t("Actif") : status === "SUSPENDED" ? t("Suspendu") : t("Clôturé")}
                       </Badge>
+                      {status === "SUSPENDED" && m.suspensionReason && (
+                        <p className="mt-1 max-w-[14rem] truncate text-xs text-muted-foreground" title={m.suspensionReason}>
+                          {m.suspensionReason}
+                        </p>
+                      )}
                     </td>
                     <td className="hidden px-4 py-4 text-muted-foreground lg:table-cell">
                       {formatLastLogin(m.lastLoginAt)}
                     </td>
                     <td className="px-4 py-4">
                       <div className="flex items-center justify-end gap-2">
-                        <Tooltip label={active ? t("Désactiver") : t("Activer")}>
-                          <button
-                            type="button"
-                            disabled={togglingId === m.id}
-                            aria-label={active ? t("Désactiver") : t("Activer")}
-                            onClick={() => handleToggle(m.id)}
-                            className={`flex rounded-full p-2 disabled:opacity-50 ${
-                              active
-                                ? "text-success hover:bg-success/10"
-                                : "text-muted-foreground hover:bg-muted hover:text-destructive"
-                            }`}
-                          >
-                            {active ? <Check className="h-4 w-4" /> : <X className="h-4 w-4" />}
-                          </button>
-                        </Tooltip>
-                        <Tooltip label={t("Assigner des flottes")}>
-                          <button
-                            type="button"
-                            className="flex rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-primary"
-                            aria-label={t("Assigner des flottes")}
-                            onClick={() => void openAssignDialog(m)}
-                          >
-                            <Truck className="h-4 w-4" />
-                          </button>
-                        </Tooltip>
+                        {status === "ACTIVE" && (
+                          <Tooltip label={t("Suspendre")}>
+                            <button
+                              type="button"
+                              disabled={togglingId === m.id}
+                              aria-label={t("Suspendre")}
+                              onClick={() => setSuspendTarget({ id: m.id, name: managerFullName(m) })}
+                              className="flex rounded-full p-2 text-success hover:bg-warning/10 hover:text-warning disabled:opacity-50"
+                            >
+                              <Pause className="h-4 w-4" />
+                            </button>
+                          </Tooltip>
+                        )}
+                        {status === "SUSPENDED" && (
+                          <Tooltip label={t("Réactiver")}>
+                            <button
+                              type="button"
+                              disabled={togglingId === m.id}
+                              aria-label={t("Réactiver")}
+                              onClick={() => void handleStatus(m.id, () => reactivateFleetManager(m.id))}
+                              className="flex rounded-full p-2 text-warning hover:bg-success/10 hover:text-success disabled:opacity-50"
+                            >
+                              <Play className="h-4 w-4" />
+                            </button>
+                          </Tooltip>
+                        )}
+                        {status === "ACTIVE" && (
+                          <Tooltip label={t("Lui transférer des flottes")}>
+                            <button
+                              type="button"
+                              className="flex rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-primary"
+                              aria-label={t("Lui transférer des flottes")}
+                              onClick={() => void openAssignDialog(m)}
+                            >
+                              <Truck className="h-4 w-4" />
+                            </button>
+                          </Tooltip>
+                        )}
                         <Tooltip label={t("Voir le profil")}>
                           <Link
                             href={`/dashboard/admin/managers/${m.id}`}
@@ -444,19 +466,21 @@ export function ManagersManagement() {
                             <Eye className="h-4 w-4" />
                           </Link>
                         </Tooltip>
-                        <Tooltip label={t("Supprimer")}>
+                        {status !== "CLOSED" && (
+                        <Tooltip label={t("Clôturer le compte")}>
                           <button
                             type="button"
                             className="flex rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-destructive"
-                            aria-label={t("Supprimer")}
+                            aria-label={t("Clôturer le compte")}
                             onClick={() => {
                               setDeleteError(null);
                               setDeleteTarget({ id: m.id, name: managerFullName(m) });
                             }}
                           >
-                            <Trash2 className="h-4 w-4" />
+                            <Archive className="h-4 w-4" />
                           </button>
                         </Tooltip>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -482,17 +506,17 @@ export function ManagersManagement() {
         <DialogContent className="max-w-md max-h-[80vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
-              {t("Assigner des flottes")} {assignTarget ? `— ${assignTarget.name}` : ""}
+              {t("Lui transférer des flottes")} {assignTarget ? `— ${assignTarget.name}` : ""}
             </DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            {t("Cochez les flottes à assigner à ce gestionnaire.")}
+            {t("Véhicules, chauffeurs et plannings suivent la flotte ; ses dépenses passées restent à l'ancien gestionnaire. Une flotte avec des trajets ou affectations en cours ou prévus ne peut pas être transférée.")}
           </p>
           {fleetsLoading ? (
             <p className="text-sm text-muted-foreground">{t("Chargement…")}</p>
           ) : allFleets.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              {t("Aucune flotte disponible. Créez d'abord une flotte sur la page « Flottes ».")}
+              {t("Aucune autre flotte dans l'entreprise. Créez une flotte sur la page « Flottes ».")}
             </p>
           ) : (
             <div className="space-y-1 rounded-lg border p-2">
@@ -508,10 +532,10 @@ export function ManagersManagement() {
                     />
                     {fleet.name}
                   </span>
-                  {fleet.managerUserId && fleet.managerUserId !== assignTarget?.id && (
-                    <Badge variant="muted" className="text-[10px]">
-                      {t("déjà assignée")}
-                    </Badge>
+                  {fleet.managerUserId && (
+                    <span className="text-xs text-muted-foreground">
+                      {managerNameById.get(fleet.managerUserId) ?? "—"}
+                    </span>
                   )}
                 </label>
               ))}
@@ -523,7 +547,32 @@ export function ManagersManagement() {
               {t("Annuler")}
             </Button>
             <Button onClick={handleAssignSubmit} disabled={assigning || selectedFleetIds.size === 0}>
-              {assigning ? t("Assignation…") : t("Assigner")}
+              {assigning ? t("Transfert…") : t("Transférer")}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!suspendTarget} onOpenChange={(o) => !o && setSuspendTarget(null)}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle>{t("Suspendre")} {suspendTarget ? `— ${suspendTarget.name}` : ""}</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">
+            {t("Le gestionnaire ne pourra plus se connecter et ses flottes seront gelées (aucun nouveau trajet ni affectation ; les trajets en cours peuvent se terminer) jusqu'à sa réactivation ou au transfert de ses flottes.")}
+          </p>
+          <div className="space-y-2">
+            <Label htmlFor="suspend-reason">{t("Motif")}</Label>
+            <Textarea id="suspend-reason" value={suspendReason} onChange={(e) => setSuspendReason(e.target.value)} />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="secondary" onClick={() => setSuspendTarget(null)}>{t("Annuler")}</Button>
+            <Button
+              variant="destructive"
+              disabled={!suspendReason.trim() || togglingId !== null}
+              onClick={() => suspendTarget && void handleStatus(suspendTarget.id, () => suspendFleetManager(suspendTarget.id, suspendReason.trim()))}
+            >
+              {t("Suspendre")}
             </Button>
           </div>
         </DialogContent>
@@ -534,13 +583,13 @@ export function ManagersManagement() {
         onOpenChange={(open) => {
           if (!open) setDeleteTarget(null);
         }}
-        title={t("Supprimer ce gestionnaire ?")}
+        title={t("Clôturer ce compte ?")}
         description={
           deleteTarget
-            ? `${t("Le gestionnaire")} « ${deleteTarget.name} » ${t("sera définitivement supprimé. Cette action est irréversible.")}`
+            ? `${t("Le compte de")} « ${deleteTarget.name} » ${t("sera clôturé : il ne pourra plus se connecter, son historique est conservé. Ses flottes doivent d'abord être transférées.")}`
             : ""
         }
-        confirmLabel={t("Supprimer")}
+        confirmLabel={t("Clôturer")}
         variant="destructive"
         loading={deleting}
         onConfirm={handleDelete}

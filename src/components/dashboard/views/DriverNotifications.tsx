@@ -10,6 +10,7 @@ import {
 import { formatDateTime } from "@/lib/api/mappers/manager";
 import { cn } from "@/lib/utils";
 import { useLang } from "@/lib/i18n";
+import { humanizeCodesInText } from "@/lib/labels";
 
 type DriverNotification = {
   id: string;
@@ -38,8 +39,8 @@ export function DriverNotifications() {
     notifications.push({
       id: `trip-${activeTrip.id}`,
       type: "trip",
-      title: "Trajet en cours",
-      body: `${activeTrip.tripCode} — ${activeTrip.departureLocation ?? "Départ enregistré"}`,
+      title: t("Trajet en cours"),
+      body: `${activeTrip.tripCode} — ${activeTrip.departureLocation ?? t("Départ enregistré")}`,
       time: `${activeTrip.startDate} ${activeTrip.startTime?.slice(0, 5) ?? ""}`,
       read: false,
     });
@@ -49,8 +50,8 @@ export function DriverNotifications() {
     notifications.push({
       id: `assignment-${assignment.id}`,
       type: "assignment",
-      title: t("Affectation planifiée"),
-      body: `${assignment.startLocation ?? "Départ"} → ${assignment.endLocation ?? "Arrivée"}`,
+      title: t("Poste planifié"),
+      body: `${formatDateTime(assignment.startDatetime)} → ${formatDateTime(assignment.endDatetime)}`,
       time: formatDateTime(assignment.startDatetime),
       read: assignment.status === "COMPLETED",
     });
@@ -60,9 +61,9 @@ export function DriverNotifications() {
     notifications.push({
       id: "system-welcome",
       type: "system",
-      title: "Bienvenue",
-      body: "Vos notifications d'affectation et de trajet s'afficheront ici.",
-      time: "Maintenant",
+      title: t("Bienvenue"),
+      body: t("Vos notifications d'affectation et de trajet s'afficheront ici."),
+      time: t("Maintenant"),
       read: true,
     });
   }
@@ -78,7 +79,7 @@ export function DriverNotifications() {
         <div>
           <h1 className="font-display text-xl font-bold">{t("Notifications")}</h1>
           <p className="text-sm text-muted-foreground">
-            {unread > 0 ? `${unread} non lue(s)` : "Tout est à jour"}
+            {unread > 0 ? `${unread} ${t("non lue(s)")}` : t("Tout est à jour")}
           </p>
         </div>
       </div>
@@ -100,12 +101,12 @@ export function DriverNotifications() {
                   <Icon className={cn("mt-0.5 h-5 w-5 shrink-0", cfg.color)} />
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
-                      <p className="font-semibold">{n.title}</p>
+                      <p className="font-semibold">{humanizeCodesInText(n.title)}</p>
                       {!n.read && (
                         <span className="h-2 w-2 shrink-0 rounded-full bg-primary" />
                       )}
                     </div>
-                    <p className="mt-1 text-sm text-muted-foreground">{n.body}</p>
+                    <p className="mt-1 text-sm text-muted-foreground">{humanizeCodesInText(n.body)}</p>
                     <p className="mt-2 text-xs text-muted-foreground">{n.time}</p>
                   </div>
                 </div>

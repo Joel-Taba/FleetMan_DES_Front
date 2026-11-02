@@ -1,5 +1,6 @@
 "use client";
 
+import { Hand } from "lucide-react";
 import Link from "next/link";
 import { DataGate } from "../DataGate";
 import { Badge } from "@/components/ui/badge";
@@ -15,6 +16,7 @@ import {
 import { driverFullName } from "@/lib/api/mappers/manager";
 import { formatDateTime } from "@/lib/api/mappers/manager";
 import { useLang } from "@/lib/i18n";
+import { codeLabel } from "@/lib/labels";
 
 export function DriverDashboard() {
   const { t } = useLang();
@@ -29,7 +31,10 @@ export function DriverDashboard() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="font-display text-2xl font-bold">Bonjour {firstName} 👋</h1>
+        <h1 className="flex items-center gap-2 font-display text-2xl font-bold">
+          {t("Bonjour")} {firstName}
+          <Hand className="h-6 w-6 text-warning" aria-hidden="true" />
+        </h1>
         <p className="text-sm text-muted-foreground">{t("Prêt pour votre journée ?")}</p>
       </div>
 
@@ -81,9 +86,9 @@ export function DriverDashboard() {
                       {formatDateTime(assignment.startDatetime)} →{" "}
                       {formatDateTime(assignment.endDatetime)}
                     </p>
-                    <p className="text-xs text-muted-foreground">{assignment.status}</p>
+                    <p className="text-xs text-muted-foreground">{codeLabel(assignment.status, "assignmentStatus")}</p>
                   </div>
-                  <Badge variant="muted">{assignment.status}</Badge>
+                  <Badge variant="muted">{codeLabel(assignment.status, "assignmentStatus")}</Badge>
                 </li>
               ))}
               {(assignments ?? []).length === 0 ? (

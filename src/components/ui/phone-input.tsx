@@ -11,6 +11,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
 import { useLang } from "@/lib/i18n";
+import { tr } from "@/lib/i18n-messages";
 
 type PhoneInputProps = {
   value: string;
@@ -56,7 +57,7 @@ export function PhoneInput({
       >
         {PHONE_COUNTRIES.map((c) => (
           <option key={c.code} value={c.code}>
-            {c.dial} {c.label}
+            {c.dial} {tr(c.label)}
           </option>
         ))}
       </select>

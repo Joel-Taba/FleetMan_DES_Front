@@ -21,7 +21,7 @@ const faqs = [
   },
   {
     q: "Puis-je changer la langue de l'interface ?",
-    a: "Oui. Dans le tableau de bord, utilisez le sélecteur de langue en haut à droite pour basculer entre le français et l'anglais.",
+    a: "Oui. Dans le tableau de bord, utilisez le sélecteur de langue en haut à droite pour basculer entre l'anglais, le français, l'allemand et l'espagnol.",
   },
   {
     q: "Comment contacter le support ?",

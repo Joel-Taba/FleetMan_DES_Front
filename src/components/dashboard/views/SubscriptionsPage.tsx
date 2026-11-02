@@ -30,6 +30,10 @@ import {
 import { useAdminEntityList } from "@/lib/offline/hooks/useAdminEntityList";
 import { useLang } from "@/lib/i18n";
 import { parseIntegerInput } from "@/lib/numeric-input";
+import { codeLabel } from "@/lib/labels";
+import { PlanCyclePicker, defaultPlanId } from "../PlanCyclePicker";
+import type { BillingCycle } from "@/lib/subscription";
+import { appLocale } from "@/lib/i18n-messages";
 
 export function SubscriptionsPage() {
   const { t } = useLang();
@@ -52,6 +56,7 @@ export function SubscriptionsPage() {
   const [rejectMessage, setRejectMessage] = useState("");
   const [approveTarget, setApproveTarget] = useState<string | null>(null);
   const [selectedPlan, setSelectedPlan] = useState("");
+  const [selectedCycle, setSelectedCycle] = useState<BillingCycle>("MONTHLY");
   const [submitting, setSubmitting] = useState(false);
   const [graceDaysInput, setGraceDaysInput] = useState("7");
   const [savingGrace, setSavingGrace] = useState(false);
@@ -75,7 +80,7 @@ export function SubscriptionsPage() {
     if (!approveTarget) return;
     setSubmitting(true);
     try {
-      await approveSubscriptionOfflineAware(approveTarget, selectedPlan || undefined);
+      await approveSubscriptionOfflineAware(approveTarget, selectedPlan || undefined, selectedCycle);
       setApproveTarget(null);
       setSelectedPlan("");
       refetch();
@@ -187,7 +192,7 @@ export function SubscriptionsPage() {
           loading={loading}
           error={error}
           empty={count === 0}
-          emptyMessage={t("Aucune demande en attente. Toutes les inscriptions ont été traitées ✓")}
+          emptyMessage={t("Aucune demande en attente. Toutes les inscriptions ont été traitées.")}
         >
           <div className="overflow-x-auto rounded-xl border bg-card">
             <table className="w-full text-sm">
@@ -219,7 +224,7 @@ export function SubscriptionsPage() {
                     <td className="px-4 py-3 text-muted-foreground">{sub.email}</td>
                     <td className="px-4 py-3">{sub.companyName ?? "—"}</td>
                     <td className="px-4 py-3 text-muted-foreground">
-                      {sub.createdAt ? new Date(sub.createdAt).toLocaleDateString("fr-FR") : "—"}
+                      {sub.createdAt ? new Date(sub.createdAt).toLocaleDateString(appLocale()) : "—"}
                     </td>
                     <td className="px-4 py-3 text-center">
                       <Badge variant="warning" className="gap-1">
@@ -243,7 +248,11 @@ export function SubscriptionsPage() {
                             type="button"
                             className="rounded-full p-2 text-success hover:bg-success/10"
                             aria-label={t("Approuver")}
-                            onClick={() => setApproveTarget(sub.id)}
+                            onClick={() => {
+                              setSelectedPlan(defaultPlanId(plans ?? [], sub.requestedPlanId));
+                              setSelectedCycle("MONTHLY");
+                              setApproveTarget(sub.id);
+                            }}
                           >
                             <CheckCircle className="h-4 w-4" />
                           </button>
@@ -296,11 +305,11 @@ export function SubscriptionsPage() {
                 <CardContent className="space-y-2 text-sm">
                   <div className="flex items-center gap-2 text-muted-foreground">
                     <CreditCard className="h-4 w-4" />
-                    <span>{t("Statut :")} {sub.subscriptionStatus}</span>
+                    <span>{t("Statut :")} {codeLabel(sub.subscriptionStatus)}</span>
                   </div>
                   {sub.subscriptionEnd && (
                     <p className="text-muted-foreground">
-                      {t("Expire le")} {new Date(sub.subscriptionEnd).toLocaleDateString("fr-FR")}
+                      {t("Expire le")} {new Date(sub.subscriptionEnd).toLocaleDateString(appLocale())}
                       {sub.daysUntilExpiry >= 0
                         ? ` (${sub.daysUntilExpiry} ${t("j restants")})`
                         : ` (${t("expiré depuis")} ${Math.abs(sub.daysUntilExpiry)} j)`}
@@ -322,23 +331,15 @@ export function SubscriptionsPage() {
             </DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
-            {t("Le compte sera activé immédiatement. Vous pouvez optionnellement affecter un plan tarifaire.")}
+            {t("Le compte sera activé immédiatement avec le plan choisi (pré-rempli avec celui demandé à l'inscription).")}
           </p>
-          <div className="space-y-2">
-            <Label>{t("Plan tarifaire (optionnel)")}</Label>
-            <select
-              className="h-10 w-full rounded-lg border px-3 text-sm"
-              value={selectedPlan}
-              onChange={(e) => setSelectedPlan(e.target.value)}
-            >
-              <option value="">{t("Aucun plan (accès libre)")}</option>
-              {(plans ?? []).filter((p) => p.isActive).map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} — {Number(p.monthlyPrice ?? 0).toLocaleString()} XAF/mois
-                </option>
-              ))}
-            </select>
-          </div>
+          <PlanCyclePicker
+            plans={plans ?? []}
+            planId={selectedPlan}
+            cycle={selectedCycle}
+            onPlanChange={setSelectedPlan}
+            onCycleChange={setSelectedCycle}
+          />
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setApproveTarget(null)}>{t("Annuler")}</Button>
             <Button className="bg-success text-white hover:bg-success/90" onClick={handleApprove} disabled={submitting}>

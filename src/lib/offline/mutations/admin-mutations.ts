@@ -228,13 +228,14 @@ export async function deactivateSubscriptionPlanOfflineAware(id: string): Promis
 
 export async function approveSubscriptionOfflineAware(
   id: string,
-  planId?: string
+  planId?: string,
+  billingCycle?: "MONTHLY" | "ANNUAL"
 ): Promise<void> {
   const existing = await getEntity<PendingSubscription>("subscriptionPending", id);
   await executeOfflineMutation({
     method: "PATCH",
     path: `/api/v1/admin/super/subscriptions/${id}/approve`,
-    body: planId ? { planId } : {},
+    body: planId ? { planId, billingCycle } : {},
     entityType: "subscriptionPending",
     clientEntityId: id,
     beforeOffline: async () => {
@@ -343,7 +344,7 @@ export async function createFleetManagerOfflineAware(
         roles: ["FLEET_MANAGER"],
         permissions: [],
         photoUrl: null,
-        companyName: body.companyName,
+        companyName: body.companyName ?? null,
         licenceNumber: null,
         vehicleId: null,
         isActive: true,

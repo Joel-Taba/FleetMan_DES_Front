@@ -1,5 +1,6 @@
 "use client";
 
+import { LanguageSelect } from "@/components/LanguageSelect";
 import { useState } from "react";
 import Link from "next/link";
 import { Menu, X, ArrowUpRight } from "lucide-react";
@@ -39,15 +40,16 @@ export function Header() {
           </nav>
 
           <div className="hidden items-center gap-2 md:flex">
+            <LanguageSelect className="text-white hover:bg-white/10 [&_option]:text-foreground" />
             <Button variant="authWhite" size="sm" asChild>
               <Link href="/login">
-                Connexion
+                {t("Connexion")}
                 <ArrowUpRight className="h-4 w-4" />
               </Link>
             </Button>
             <Button variant="authWhite" size="sm" asChild>
               <Link href="/signup">
-                Inscription
+                {t("Inscription")}
                 <ArrowUpRight className="h-4 w-4" />
               </Link>
             </Button>
@@ -81,14 +83,15 @@ export function Header() {
               {t(link.label)}
             </a>
           ))}
+          <LanguageSelect className="w-fit text-white hover:bg-white/10 [&_option]:text-foreground" />
           <Button variant="authWhite" size="lg" asChild>
             <Link href="/login" onClick={() => setMobileOpen(false)}>
-              Connexion
+              {t("Connexion")}
             </Link>
           </Button>
           <Button variant="authWhite" size="lg" asChild>
             <Link href="/signup" onClick={() => setMobileOpen(false)}>
-              Inscription
+              {t("Inscription")}
             </Link>
           </Button>
         </nav>

@@ -1,7 +1,7 @@
 import type { ApiTrip } from "@/lib/api/types/manager";
 import { listEntities } from "@/lib/offline/repositories/entity-store";
 
-const OPEN_TRIP_STATUSES = new Set(["DEPARTED", "RETURNING"]);
+const OPEN_TRIP_STATUSES = new Set(["DEPARTED", "ARRIVED"]);
 
 export async function findOpenTripsFromCache(): Promise<ApiTrip[]> {
   const trips = await listEntities<ApiTrip>("trip");

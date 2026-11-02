@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, Plus, Pencil } from "lucide-react";
+import { AlertTriangle, Plus, Pencil, UserX, XCircle } from "lucide-react";
 import { PageHeader } from "../PageHeader";
 import { DataGate } from "../DataGate";
 import { LicensePlate } from "../LicensePlate";
@@ -25,10 +25,12 @@ import {
 } from "@/lib/offline/hooks/useManagerResources";
 import { AssignmentSyncBadge } from "@/components/offline/EntitySyncBadges";
 import { readBrowserOnline } from "@/lib/offline/network/online";
-import { fetchAssignmentConflicts } from "@/lib/api/manager";
+import { fetchAssignmentConflicts, updateAssignmentStatus } from "@/lib/api/manager";
 import { useApiQuery } from "@/hooks/use-api-query";
-import { formatDateTime, vehiclePlateById, driverLabel } from "@/lib/api/mappers/manager";
+import { formatDateTime, vehiclePlateById, driverLabel, isVehicleDispatchable } from "@/lib/api/mappers/manager";
+import { isDriverEmployed } from "@/lib/drivers/status";
 import { useLang } from "@/lib/i18n";
+import { codeLabel } from "@/lib/labels";
 
 /** Valeur d'un champ datetime-local en heure LOCALE (toISOString donnait l'heure UTC). */
 function toLocalInput(d: Date): string {
@@ -53,6 +55,21 @@ export function AssignmentsList() {
   });
 
   const { data: assignments, loading, error, refetch } = useManagerAssignments();
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  async function changeStatus(id: string, status: "NO_SHOW" | "CANCELLED") {
+    const question = status === "NO_SHOW"
+      ? t("Marquer le chauffeur absent à ce poste ?")
+      : t("Annuler ce poste ? Ses trajets planifiés n'y seront plus rattachés.");
+    if (typeof window !== "undefined" && !window.confirm(question)) return;
+    setActionError(null);
+    try {
+      await updateAssignmentStatus(id, status);
+      await refetch();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : t("Action impossible."));
+    }
+  }
   const offlineConflictsDisabled = isOfflineModeEnabled() && !readBrowserOnline();
   const { data: conflictsPage } = useApiQuery(
     () =>
@@ -171,6 +188,11 @@ export function AssignmentsList() {
         <Label htmlFor="conflicts">{t("Afficher uniquement les conflits")}</Label>
       </div>
 
+      <p className="mb-4 text-sm text-muted-foreground">
+        {t("Un poste réserve un chauffeur et un véhicule sur un créneau. Il démarre au premier départ d'un trajet et se termine automatiquement à son heure de fin ; ses km sont ceux de ses trajets.")}
+      </p>
+      {actionError ? <p className="mb-4 text-sm text-destructive">{actionError}</p> : null}
+
       <DataGate loading={loading} error={error} empty={rows.length === 0}>
         <div className="overflow-x-auto rounded-xl border bg-card">
           <table className="w-full text-sm">
@@ -181,6 +203,8 @@ export function AssignmentsList() {
                 <th className="px-4 py-3 text-left align-middle">{t("Véhicule")}</th>
                 <th className="px-4 py-3 text-left align-middle">{t("Conducteur")}</th>
                 <th className="px-4 py-3 text-left align-middle">{t("Statut")}</th>
+                <th className="px-4 py-3 text-right align-middle">{t("Trajets")}</th>
+                <th className="px-4 py-3 text-right align-middle">{t("Km")}</th>
                 <th className="px-4 py-3 text-center align-middle">{t("Conflit")}</th>
                 <th className="px-4 py-3 text-right align-middle">{t("Actions")}</th>
               </tr>
@@ -197,14 +221,18 @@ export function AssignmentsList() {
                     {driverName(a.driverId)}
                     <AssignmentSyncBadge entityId={a.id} />
                   </td>
-                  <td className="px-4 py-3 align-middle"><Badge variant="outline">{a.status}</Badge></td>
+                  <td className="px-4 py-3 align-middle"><Badge variant="outline">{codeLabel(a.status)}</Badge></td>
+                  <td className="px-4 py-3 align-middle text-right">{a.tripCount ?? 0}</td>
+                  <td className="px-4 py-3 align-middle text-right">{a.actualKm != null ? `${a.actualKm} km` : "—"}</td>
                   <td className="px-4 py-3 align-middle text-center">
                     {conflictIds.has(a.id) ? <Badge variant="destructive">{t("Oui")}</Badge> : <span className="text-muted-foreground">—</span>}
                   </td>
-                  <td className="px-4 py-3 align-middle text-right">
+                  <td className="px-4 py-3 align-middle text-right whitespace-nowrap">
+                    {a.status === "PENDING" && (
                     <Button
                       size="sm"
                       variant="ghost"
+                      title={t("Réassigner")}
                       onClick={() => {
                         setFormError(null);
                         setEditId(a.id);
@@ -219,6 +247,17 @@ export function AssignmentsList() {
                     >
                       <Pencil className="h-4 w-4" />
                     </Button>
+                    )}
+                    {a.status === "PENDING" && (
+                      <Button size="sm" variant="ghost" title={t("Chauffeur absent")} onClick={() => void changeStatus(a.id, "NO_SHOW")}>
+                        <UserX className="h-4 w-4" />
+                      </Button>
+                    )}
+                    {(a.status === "PENDING" || a.status === "IN_PROGRESS") && (
+                      <Button size="sm" variant="ghost" title={t("Annuler le poste")} onClick={() => void changeStatus(a.id, "CANCELLED")}>
+                        <XCircle className="h-4 w-4 text-destructive" />
+                      </Button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -246,7 +285,7 @@ export function AssignmentsList() {
               <Label>{t("Véhicule")}</Label>
               <select className="h-11 w-full rounded-lg border px-3 text-sm" value={form.vehicleId} onChange={(e) => setForm((f) => ({ ...f, vehicleId: e.target.value }))} required>
                 <option value="">{t("Sélectionner")}</option>
-                {(vehicles ?? []).filter((v) => !form.fleetId || v.fleetId === form.fleetId).map((v) => (
+                {(vehicles ?? []).filter((v) => isVehicleDispatchable(v.status) && (!form.fleetId || v.fleetId === form.fleetId)).map((v) => (
                   <option key={v.id} value={v.id}>{v.licensePlate}</option>
                 ))}
               </select>
@@ -255,7 +294,7 @@ export function AssignmentsList() {
               <Label>{t("Conducteur")}</Label>
               <select className="h-11 w-full rounded-lg border px-3 text-sm" value={form.driverId} onChange={(e) => setForm((f) => ({ ...f, driverId: e.target.value }))} required>
                 <option value="">{t("Sélectionner")}</option>
-                {(drivers ?? []).filter((d) => !form.fleetId || d.fleetId === form.fleetId).map((d) => (
+                {(drivers ?? []).filter((d) => isDriverEmployed(d) && (!form.fleetId || d.fleetId === form.fleetId)).map((d) => (
                   <option key={d.userId} value={d.userId}>{driverLabel(d)}</option>
                 ))}
               </select>
@@ -285,13 +324,13 @@ export function AssignmentsList() {
             <div className="space-y-2">
               <Label>{t("Véhicule")}</Label>
               <select className="h-11 w-full rounded-lg border px-3 text-sm" value={form.vehicleId} onChange={(e) => setForm((f) => ({ ...f, vehicleId: e.target.value }))}>
-                {(vehicles ?? []).map((v) => <option key={v.id} value={v.id}>{v.licensePlate}</option>)}
+                {(vehicles ?? []).filter((v) => isVehicleDispatchable(v.status)).map((v) => <option key={v.id} value={v.id}>{v.licensePlate}</option>)}
               </select>
             </div>
             <div className="space-y-2">
               <Label>{t("Conducteur")}</Label>
               <select className="h-11 w-full rounded-lg border px-3 text-sm" value={form.driverId} onChange={(e) => setForm((f) => ({ ...f, driverId: e.target.value }))}>
-                {(drivers ?? []).map((d) => <option key={d.userId} value={d.userId}>{driverLabel(d)}</option>)}
+                {(drivers ?? []).filter((d) => isDriverEmployed(d)).map((d) => <option key={d.userId} value={d.userId}>{driverLabel(d)}</option>)}
               </select>
             </div>
             <div className="flex justify-end gap-2">

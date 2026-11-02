@@ -15,6 +15,11 @@ export type AdminUserDetail = {
   isActive?: boolean;
   active?: boolean;
   lastLoginAt: string | null;
+  /** Gestionnaire : ACTIVE, SUSPENDED (motif) ou CLOSED (clôturé, historique conservé). */
+  accountStatus?: "ACTIVE" | "SUSPENDED" | "CLOSED" | null;
+  suspensionReason?: string | null;
+  statusChangedAt?: string | null;
+  fleetCount?: number | null;
 };
 
 export type PublicStatsResponse = {

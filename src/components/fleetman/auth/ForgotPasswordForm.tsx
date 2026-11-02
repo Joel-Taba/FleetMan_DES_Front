@@ -69,8 +69,7 @@ export function ForgotPasswordForm() {
           <CheckCircle2 className="mb-3 h-10 w-10 text-success" />
           <p className="font-medium text-foreground">{t("Email envoyé !")}</p>
           <p className="mt-2 text-sm text-muted-foreground">
-            Si un compte existe pour <strong>{email}</strong>, vous recevrez un
-            lien de réinitialisation. Vérifiez aussi vos spams.
+            {t("Si un compte existe pour")} <strong>{email}</strong>{t(", vous recevrez un lien de réinitialisation. Vérifiez aussi vos spams.")}
           </p>
           {cooldown > 0 && (
             <p className="mt-4 text-sm text-muted-foreground">

@@ -8,6 +8,7 @@ import {
   tripStatusLabel,
   vehiclePlateById,
 } from "@/lib/api/mappers/manager";
+import { appLocale } from "@/lib/i18n-messages";
 
 const BRAND_COLOR: [number, number, number] = [38, 150, 228];
 
@@ -65,7 +66,7 @@ export async function exportTripsHistoryPdf(options: TripsPdfExportOptions) {
   doc.setTextColor(100, 116, 139);
   doc.text(`Période : ${periodLabel}`, 14, 34);
   doc.text(
-    `Généré le ${generatedAt.toLocaleDateString("fr-FR")} à ${generatedAt.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" })}`,
+    `Généré le ${generatedAt.toLocaleDateString(appLocale())} à ${generatedAt.toLocaleTimeString(appLocale(), { hour: "2-digit", minute: "2-digit" })}`,
     14,
     40
   );

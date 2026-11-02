@@ -1,5 +1,7 @@
 "use client";
 
+import { LanguageSelect } from "@/components/LanguageSelect";
+import { Bell, Car, ClipboardList, Home, Menu, Route, UserRound } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -54,7 +56,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             onClick={() => setSidebarOpen(true)}
             aria-label={t("Menu")}
           >
-            <span className="text-xl">☰</span>
+            <Menu className="h-5 w-5" aria-hidden="true" />
           </button>
           <Link href="/dashboard/driver" className="flex items-center gap-2">
             <Image
@@ -67,6 +69,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
             <span className="font-display font-semibold text-primary">FleetMan</span>
           </Link>
           <div className="flex items-center gap-1">
+            <LanguageSelect className="px-1" />
             <StaleDataIndicator className="hidden min-[380px]:inline-flex" />
             <SyncStatusBadge />
             <Link
@@ -74,7 +77,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               className="relative rounded-xl p-2 hover:bg-muted"
               aria-label={t("Notifications")}
             >
-              <span className="text-lg">🔔</span>
+              <Bell className="h-5 w-5" aria-hidden="true" />
             </Link>
           </div>
         </header>
@@ -137,11 +140,11 @@ function DriverBottomNav() {
   const { t } = useLang();
   const pathname = usePathname();
   const items = [
-    { href: "/dashboard/driver", label: "Accueil", icon: "🏠" },
-    { href: "/dashboard/driver/trips", label: "Trajets", icon: "🛣️" },
-    { href: "/dashboard/driver/vehicle", label: t("Véhicule"), icon: "🚗" },
-    { href: "/dashboard/driver/declarations", label: t("Déclarer"), icon: "📋" },
-    { href: "/dashboard/driver/profile", label: "Profil", icon: "👤" },
+    { href: "/dashboard/driver", label: t("Accueil"), icon: Home },
+    { href: "/dashboard/driver/trips", label: t("Trajets"), icon: Route },
+    { href: "/dashboard/driver/vehicle", label: t("Véhicule"), icon: Car },
+    { href: "/dashboard/driver/declarations", label: t("Déclarer"), icon: ClipboardList },
+    { href: "/dashboard/driver/profile", label: t("Profil"), icon: UserRound },
   ];
 
   return (
@@ -157,7 +160,14 @@ function DriverBottomNav() {
               active ? "font-semibold text-primary" : "text-muted-foreground"
             )}
           >
-            <span className="text-lg">{item.icon}</span>
+            <span
+              className={cn(
+                "flex h-7 w-12 items-center justify-center rounded-full transition-colors",
+                active ? "bg-primary/15" : "bg-transparent"
+              )}
+            >
+              <item.icon className="h-5 w-5" strokeWidth={active ? 2.25 : 1.75} aria-hidden="true" />
+            </span>
             {item.label}
           </Link>
         );

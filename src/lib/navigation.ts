@@ -13,6 +13,9 @@ const adminNav: NavItem[] = [
   { label: "Gestionnaires", href: "/dashboard/admin/managers", icon: "Users" },
   { label: "Flottes", href: "/dashboard/admin/fleets", icon: "Truck" },
   { label: "Référentiels", href: "/dashboard/admin/references", icon: "Database" },
+  { label: "Budgets et dépenses", href: "/dashboard/admin/budget", icon: "Wallet" },
+  { label: "Documents", href: "/dashboard/admin/documents", icon: "FileText", featureKey: "DOCUMENTS" },
+  { label: "Abonnement", href: "/dashboard/admin/subscription", icon: "CreditCard" },
 ];
 
 const managerNav: NavItem[] = [
@@ -24,14 +27,16 @@ const managerNav: NavItem[] = [
   { label: "Trajets", href: "/dashboard/manager/trips", icon: "Route", featureKey: "TRIPS" },
   { label: "Plannings", href: "/dashboard/manager/schedules", icon: "Calendar", featureKey: "SCHEDULES" },
   { label: "Affectations", href: "/dashboard/manager/assignments", icon: "CalendarClock", featureKey: "ASSIGNMENTS" },
-  { label: "Incidents", href: "/dashboard/manager/operations/incidents", icon: "AlertTriangle", featureKey: "OPERATIONS" },
+  { label: "Incidents", href: "/dashboard/manager/operations/incidents", icon: "AlertTriangle" },
   { label: "Maintenances", href: "/dashboard/manager/operations/maintenances", icon: "Wrench", featureKey: "OPERATIONS" },
   { label: "Carburant", href: "/dashboard/manager/operations/fuel", icon: "Droplets", featureKey: "OPERATIONS" },
   { label: "Dépenses & Budget", href: "/dashboard/manager/budget", icon: "Wallet" },
   { label: "Géofencing", href: "/dashboard/manager/geofencing", icon: "MapPin", featureKey: "GEOFENCING" },
   { label: "Documents", href: "/dashboard/manager/documents", icon: "FileText", featureKey: "DOCUMENTS" },
   { label: "KPI & Rapports", href: "/dashboard/manager/kpis", icon: "BarChart3", featureKey: "KPI_REPORTS" },
-  { label: "Notifications", href: "/dashboard/manager/notifications", icon: "Bell", featureKey: "ALERTS" },
+  // Fil de notifications : toujours disponible (les règles d'alerte, elles, relèvent du plan).
+  { label: "Notifications", href: "/dashboard/manager/notifications", icon: "Bell" },
+  { label: "Abonnement", href: "/dashboard/manager/subscription", icon: "CreditCard" },
   { label: "Mon compte", href: "/dashboard/manager/settings", icon: "Settings" },
 ];
 
@@ -40,6 +45,7 @@ const driverNav: NavItem[] = [
   { label: "Affectations", href: "/dashboard/driver/assignments", icon: "CalendarClock" },
   { label: "Trajets", href: "/dashboard/driver/trips", icon: "Route" },
   { label: "Mon véhicule", href: "/dashboard/driver/vehicle", icon: "Car" },
+  { label: "Mes documents", href: "/dashboard/driver/documents", icon: "FileText" },
   { label: "Déclarations", href: "/dashboard/driver/declarations", icon: "ClipboardList" },
   { label: "Notifications", href: "/dashboard/driver/notifications", icon: "Bell" },
   { label: "Profil", href: "/dashboard/driver/profile", icon: "User" },

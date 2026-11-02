@@ -36,6 +36,5 @@ export function featureForManagerPath(href: string): PlanFeatureKey | null {
   if (href.includes("/geofencing")) return "GEOFENCING";
   if (href.includes("/documents")) return "DOCUMENTS";
   if (href.includes("/kpis")) return "KPI_REPORTS";
-  if (href.includes("/notifications")) return "ALERTS";
   return null;
 }

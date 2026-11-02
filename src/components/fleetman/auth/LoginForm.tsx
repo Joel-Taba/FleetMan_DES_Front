@@ -84,7 +84,8 @@ export function LoginForm() {
         {t("Connectez-vous à votre compte FleetMan")}
       </p>
 
-      <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+      {/* method="post" : envoyé avant l'hydratation, le formulaire natif mettait le mot de passe dans l'URL. */}
+      <form method="post" onSubmit={handleSubmit} className="mt-8 space-y-5">
         {error && (
           <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
             {error}

@@ -5,7 +5,8 @@ export type DriverCreateInput = {
   lastName: string;
   licenceNumber: string;
   email?: string;
-  phone?: string;
+  phone: string;
+  hireDate?: string;
 };
 
 export type DriverValidationResult =
@@ -30,6 +31,10 @@ export function validateDriverCreate(input: DriverCreateInput): DriverValidation
   }
   if (!LICENCE_PATTERN.test(licence)) {
     return { ok: false, message: tr("Format de permis invalide.") };
+  }
+  // Même règle que le backend (DRV_017) : un chauffeur doit pouvoir être joint en mission.
+  if (!input.phone?.trim() || input.phone.replace(/\D/g, "").length < 8) {
+    return { ok: false, message: tr("Le téléphone du chauffeur est obligatoire : c'est le moyen de le joindre pendant une mission.") };
   }
   if (input.email?.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.email.trim())) {
     return { ok: false, message: tr("Adresse e-mail invalide.") };

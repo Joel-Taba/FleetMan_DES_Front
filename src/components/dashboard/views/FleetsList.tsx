@@ -14,6 +14,7 @@ import { fetchDrivers } from "@/lib/api/manager";
 import { useManagerFleets } from "@/lib/offline/hooks/useManagerResources";
 import { FleetSyncBadge } from "@/components/offline/EntitySyncBadges";
 import { useLang } from "@/lib/i18n";
+import { appLocale } from "@/lib/i18n-messages";
 
 export function FleetsList() {
   const { t } = useLang();
@@ -84,7 +85,7 @@ export function FleetsList() {
                 <Link href={`/dashboard/manager/fleets/${fleet.id}`}>
                   <p className="mt-3 text-sm text-muted-foreground">
                     {t("Créée le")}{" "}
-                    {fleet.creationDate ? new Date(fleet.creationDate).toLocaleDateString("fr-FR") : "—"}
+                    {fleet.creationDate ? new Date(fleet.creationDate).toLocaleDateString(appLocale()) : "—"}
                   </p>
                   <div className="mt-6 flex gap-4 text-sm text-muted-foreground">
                     <span className="flex items-center gap-1"><Car className="h-4 w-4" /> {fleet.vehicleCount ?? 0}</span>

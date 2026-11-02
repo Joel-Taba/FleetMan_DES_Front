@@ -16,9 +16,9 @@ import { tr } from "../i18n-messages";
  */
 
 /** Départ réel (aller ou retour en cours) : le trajet mobilise physiquement ses ressources. */
-export const IN_PROGRESS_TRIP_STATUSES = new Set(["DEPARTED", "RETURNING"]);
+export const IN_PROGRESS_TRIP_STATUSES = new Set(["DEPARTED", "ARRIVED"]);
 /** Trajet non terminé (planifié ou en cours) : il occupe un créneau. */
-export const OPEN_TRIP_STATUSES = new Set(["SCHEDULED", "DEPARTED", "RETURNING"]);
+export const OPEN_TRIP_STATUSES = new Set(["SCHEDULED", "DEPARTED", "ARRIVED"]);
 /** Affectation qui occupe encore son créneau. */
 export const ACTIVE_ASSIGNMENT_STATUSES = new Set(["PENDING", "IN_PROGRESS"]);
 

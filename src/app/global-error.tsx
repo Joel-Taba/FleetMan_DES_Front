@@ -21,7 +21,7 @@ export default function GlobalError({
           onClick={() => reset()}
           className="rounded-full bg-[#2696e4] px-6 py-2 text-white"
         >
-          Réessayer
+          {t("Réessayer")}
         </button>
       </body>
     </html>

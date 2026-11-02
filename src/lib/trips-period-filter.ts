@@ -1,4 +1,5 @@
 import type { ApiTrip } from "@/lib/api/types/manager";
+import { appLocale } from "@/lib/i18n-messages";
 
 export type TripPeriodPreset = "all" | "day" | "week" | "month" | "year" | "custom";
 
@@ -98,7 +99,7 @@ export function periodLabel(
       return "Cette année";
     case "custom":
       if (customFrom && customTo) {
-        return `Du ${new Date(customFrom).toLocaleDateString("fr-FR")} au ${new Date(customTo).toLocaleDateString("fr-FR")}`;
+        return `Du ${new Date(customFrom).toLocaleDateString(appLocale())} au ${new Date(customTo).toLocaleDateString(appLocale())}`;
       }
       return "Période personnalisée";
     default:

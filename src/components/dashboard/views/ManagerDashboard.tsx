@@ -27,6 +27,8 @@ import {
 import { formatRelativeTime } from "@/lib/api/mappers/manager";
 import { useLang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { humanizeCodesInText } from "@/lib/labels";
+import { appLocale } from "@/lib/i18n-messages";
 
 export function ManagerDashboard() {
   const { t, lang } = useLang();
@@ -37,7 +39,7 @@ export function ManagerDashboard() {
   const { data: vehicles } = useApiQuery(() => fetchVehicles(), []);
   const { data: alerts, loading: alertsLoading } = useApiQuery(fetchAlertEvents, []);
 
-  const locale = lang === "fr" ? "fr-FR" : "en-US";
+  const locale = appLocale();
   const today = new Date().toLocaleDateString(locale, {
     weekday: "long",
     day: "numeric",
@@ -45,10 +47,12 @@ export function ManagerDashboard() {
   });
 
   const firstName = user?.firstName ?? t("Manager");
-  const totalVehicles = kpis?.totalVehicles ?? vehicles?.length ?? 0;
+  // Les véhicules retirés du parc restent dans l'historique mais ne comptent plus dans le parc.
+  const totalVehicles = kpis?.totalVehicles ?? vehicles?.filter((v) => v.status !== "RETIRED").length ?? 0;
   const activeVehicles =
     vehicles?.filter((v) => v.status === "AVAILABLE" || v.status === "ON_TRIP").length ?? 0;
-  const maintenanceCount = vehicles?.filter((v) => v.status === "MAINTENANCE").length ?? 0;
+  const maintenanceCount =
+    vehicles?.filter((v) => v.status === "MAINTENANCE" || v.status === "IMMOBILIZED").length ?? 0;
   const driversAvailable =
     drivers?.filter((d) => d.status === "ACTIVE" && !d.assignedVehicleId).length ?? 0;
   const complianceRate = Math.round(compliance?.complianceRate ?? 85);
@@ -141,8 +145,8 @@ export function ManagerDashboard() {
                         )}
                       />
                       <div>
-                        <p className="text-sm font-medium">{a.title}</p>
-                        <p className="text-sm text-muted-foreground">{a.message}</p>
+                        <p className="text-sm font-medium">{humanizeCodesInText(a.title)}</p>
+                        <p className="text-sm text-muted-foreground">{humanizeCodesInText(a.message)}</p>
                         <p className="text-xs text-muted-foreground">{formatRelativeTime(a.sentAt)}</p>
                       </div>
                     </li>

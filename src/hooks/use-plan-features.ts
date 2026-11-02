@@ -9,7 +9,10 @@ const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK === "true";
 
 export function usePlanFeatures() {
   const user = getCurrentUser();
-  const isManager = user?.roles?.includes("FLEET_MANAGER") ?? false;
+  // L'abonnement est celui de l'entreprise : il s'applique à son administrateur et à ses
+  // gestionnaires (pas au super-admin de la plateforme).
+  const roles = user?.roles ?? [];
+  const isManager = (roles.includes("FLEET_MANAGER") || roles.includes("FLEET_ADMIN")) && !roles.includes("FLEET_SUPER_ADMIN");
 
   const { data, loading, error, refetch } = useApiQuery(
     () => (isManager ? fetchManagerSubscription() : Promise.resolve(null)),

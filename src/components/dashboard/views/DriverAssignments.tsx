@@ -8,6 +8,7 @@ import { LicensePlate } from "../LicensePlate";
 import { useDriverAssignments, useDriverVehicle } from "@/lib/offline/hooks/useDriverResources";
 import { formatDateTime } from "@/lib/api/mappers/manager";
 import { useLang } from "@/lib/i18n";
+import { codeLabel } from "@/lib/labels";
 
 const statusLabel: Record<string, { label: string; variant: "default" | "muted" | "success" }> = {
   IN_PROGRESS: { label: "En cours", variant: "default" },
@@ -35,7 +36,7 @@ function AssignmentCard({
     <div className="rounded-2xl border bg-card p-4 shadow-card">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-bold uppercase tracking-wide text-primary">
-          {assignment.status}
+          {codeLabel(assignment.status, "assignmentStatus")}
         </span>
         <Badge variant={st.variant}>{t(st.label)}</Badge>
       </div>

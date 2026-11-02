@@ -100,11 +100,11 @@ export function Footer() {
           <p>{t("© 2026 FleetMan. Tous droits réservés.")}</p>
           <p className="mt-2">
             <Link href="/login" className="hover:text-white">
-              Connexion
+              {t("Connexion")}
             </Link>
             {" · "}
             <Link href="/signup" className="hover:text-white">
-              Inscription
+              {t("Inscription")}
             </Link>
           </p>
         </div>

@@ -23,6 +23,7 @@ import {
 import { retryFailedMutations } from "@/lib/offline/sync/sync-engine";
 import { cn } from "@/lib/utils";
 import { useLang } from "@/lib/i18n";
+import { appLocale } from "@/lib/i18n-messages";
 
 const STATUS_STYLES: Record<
   MutationStatus,
@@ -146,7 +147,7 @@ export function SyncQueuePanel() {
         <div>
           <h1 className="font-display text-2xl font-semibold">{t("Synchronisation")}</h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {isOnline ? "En ligne" : "Hors ligne"} · {pendingCount} en attente
+            {isOnline ? t("En ligne") : t("Hors ligne")} · {pendingCount} {t("en attente")}
             {(conflicts ?? []).length > 0
               ? ` · ${(conflicts ?? []).length} conflit(s)`
               : ""}
@@ -165,7 +166,7 @@ export function SyncQueuePanel() {
             disabled={!isOnline || isSyncing || isBootstrapping || busy}
           >
             <RefreshCw className={cn("h-4 w-4", isSyncing && "animate-spin")} />
-            Synchroniser
+            {t("Synchroniser")}
           </Button>
           {failedCount > 0 ? (
             <Button
@@ -209,7 +210,7 @@ export function SyncQueuePanel() {
                     variant="destructive"
                     onClick={() => setSelectedConflict(conflict)}
                   >
-                    Résoudre
+                    {t("Résoudre")}
                   </Button>
                 </li>
               );
@@ -294,7 +295,7 @@ function MutationRow({
         {mutation.lastError ?? "—"}
       </td>
       <td className="px-4 py-3 text-muted-foreground">
-        {new Date(mutation.createdAt).toLocaleString("fr-FR")}
+        {new Date(mutation.createdAt).toLocaleString(appLocale())}
       </td>
       <td className="px-4 py-3 text-right">
         {mutation.status === "CONFLICT" ? (

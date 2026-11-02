@@ -2,9 +2,10 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Bell, Menu, HelpCircle, Home, ChevronRight, Languages } from "lucide-react";
+import { Bell, Menu, HelpCircle, Home, ChevronRight } from "lucide-react";
 import { getRoleFromPath, getPageTitle, getNotificationsHref } from "@/lib/navigation";
 import { useLang } from "@/lib/i18n";
+import { LanguageSelect } from "@/components/LanguageSelect";
 import { useAuth } from "@/context/AuthProvider";
 import { getPrimaryRole } from "@/lib/auth/session";
 import { Tooltip } from "@/components/ui/tooltip";
@@ -15,6 +16,7 @@ import { useApiQuery } from "@/hooks/use-api-query";
 import { usePlanFeatures } from "@/hooks/use-plan-features";
 import { countUnreadAlerts } from "@/lib/api/manager";
 import { SecureImage } from "@/components/ui/secure-image";
+import { isUnlimited } from "@/lib/subscription";
 
 type DashboardHeaderProps = {
   onMenuClick?: () => void;
@@ -32,7 +34,7 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
   const { user } = useAuth();
   const primaryRole = user ? getPrimaryRole(user.roles) : null;
   const role = getRoleFromPath(pathname, primaryRole);
-  const { t, lang, toggle } = useLang();
+  const { t } = useLang();
   const initials = user
     ? `${user.firstName?.[0] ?? ""}${user.lastName?.[0] ?? ""}`.toUpperCase() || "FM"
     : "FM";
@@ -77,7 +79,9 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
 
         {isManager && limits && (
           <span className="hidden items-center rounded-full bg-primary/10 px-3 py-1.5 text-xs font-medium text-primary sm:inline-flex">
-            {limits.currentVehicles}/{limits.maxVehicles} {t("véhicules utilisés")}
+            {isUnlimited(limits.maxVehicles)
+              ? `${limits.currentVehicles} ${t("véhicules")} · ${t("Illimité")}`
+              : `${limits.currentVehicles}/${limits.maxVehicles} ${t("véhicules utilisés")}`}
           </span>
         )}
 
@@ -108,22 +112,7 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
           </Tooltip>
         )}
 
-        <Tooltip
-          label={lang === "fr" ? "Switch to English" : "Passer en français"}
-          side="bottom"
-        >
-          <button
-            type="button"
-            onClick={toggle}
-            className="flex items-center gap-1.5 rounded-full px-2 py-1.5 text-sm text-muted-foreground hover:bg-muted hover:text-foreground"
-            aria-label={t("Langue")}
-          >
-            <Languages className="h-4 w-4" />
-            <span className="text-xs font-medium">
-              {lang === "fr" ? "Français" : "English"}
-            </span>
-          </button>
-        </Tooltip>
+        <LanguageSelect />
 
         <Tooltip label={t("Mon profil")} side="bottom">
           <Link

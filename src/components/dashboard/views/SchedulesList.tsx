@@ -19,6 +19,8 @@ import {
 import { useManagerFleets, useManagerSchedules } from "@/lib/offline/hooks/useManagerResources";
 import { ScheduleSyncBadge } from "@/components/offline/EntitySyncBadges";
 import { useLang } from "@/lib/i18n";
+import { codeLabel } from "@/lib/labels";
+import { appLocale } from "@/lib/i18n-messages";
 
 const statusVariant: Record<string, "muted" | "success" | "default" | "outline"> = {
   DRAFT: "muted",
@@ -67,6 +69,8 @@ export function SchedulesList() {
   }
 
   async function handlePublish(id: string) {
+    if (typeof window !== "undefined"
+        && !window.confirm(t("Publier ce programme ? Chaque chauffeur concerné sera notifié de ses postes."))) return;
     setActionId(id);
     try {
       await publishScheduleOfflineAware(id);
@@ -153,12 +157,12 @@ export function SchedulesList() {
                     </Link>
                   </td>
                   <td className="px-4 py-3">
-                    {new Date(s.startDate).toLocaleDateString("fr-FR")} — {new Date(s.endDate).toLocaleDateString("fr-FR")}
+                    {new Date(s.startDate).toLocaleDateString(appLocale())} — {new Date(s.endDate).toLocaleDateString(appLocale())}
                   </td>
                   <td className="px-4 py-3">
-                    <Badge variant={statusVariant[s.status] ?? "outline"}>{s.status}</Badge>
+                    <Badge variant={statusVariant[s.status] ?? "outline"}>{codeLabel(s.status)}</Badge>
                   </td>
-                  <td className="px-4 py-3">{s.periodType}</td>
+                  <td className="px-4 py-3">{codeLabel(s.periodType)}</td>
                   <td className="px-4 py-3">
                     <div className="flex items-center justify-end gap-1">
                       {s.status === "DRAFT" && (

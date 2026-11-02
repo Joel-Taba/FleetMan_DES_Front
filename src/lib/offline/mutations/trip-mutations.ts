@@ -1,4 +1,4 @@
-import type { CreateTripBody } from "@/lib/api/manager";
+import type { ArrivalBody, CreateTripBody } from "@/lib/api/manager";
 import type { ApiTrip } from "@/lib/api/types/manager";
 import {
   executeOfflineDelete,
@@ -37,8 +37,9 @@ function buildOptimisticTrip(
     departureKmIndex: body.departureKmIndex ?? null,
     departureFuelIndex: body.departureFuelIndex ?? null,
     missionObject: body.missionObject ?? null,
-    missionCost: body.missionCost ?? null,
-    missionCostCurrency: body.missionCostCurrency ?? null,
+    destinationLocation: body.destinationLocation ?? null,
+    destinationLat: body.destinationLat ?? null,
+    destinationLng: body.destinationLng ?? null,
     details: body.details,
   };
 }
@@ -128,6 +129,36 @@ export async function fetchTripByCodeOfflineAware(code: string): Promise<ApiTrip
   }
   const { fetchTripByCode } = await import("@/lib/api/manager");
   return fetchTripByCode(code);
+}
+
+/** Arrivée à destination : le chauffeur livre souvent hors réseau, l'envoi est alors différé. */
+export async function registerTripArrivalOfflineAware(
+  trip: ApiTrip,
+  body: ArrivalBody
+): Promise<ApiTrip> {
+  const applied: ApiTrip = {
+    ...trip,
+    status: "ARRIVED",
+    arrivedAt: body.arrivedAt ?? null,
+    arrivalLocation: body.arrivalLocation ?? trip.destinationLocation ?? null,
+    arrivalNotes: body.notes ?? null,
+    details: trip.details?.map((d) => {
+      const line = body.delivered?.find((x) => x.detailId === d.id);
+      return line ? { ...d, deliveredQuantity: line.deliveredQuantity } : d;
+    }),
+  };
+  return executeOfflineMutation({
+    method: "POST",
+    path: `/api/v1/trips/${trip.id}/arrive`,
+    body,
+    entityType: "trip",
+    clientEntityId: trip.id,
+    entityExtras: trip.fleetId ? { fleetId: trip.fleetId } : undefined,
+    beforeOffline: async () => {
+      await upsertEntity("trip", trip.id, applied, { fleetId: trip.fleetId ?? undefined });
+    },
+    optimistic: () => applied,
+  });
 }
 
 export async function registerTripReturnOfflineAware(

@@ -17,17 +17,19 @@ import { Label } from "@/components/ui/label";
 import { useLang } from "@/lib/i18n";
 import {
   DRIVER_DOC_TYPES,
+  MANAGER_DOC_TYPES,
   VEHICLE_DOC_TYPES,
   getDocFieldConfig,
   validateDocumentFile,
 } from "@/lib/documents";
 import {
   createDriverDocumentOfflineAware,
+  createManagerDocumentOfflineAware,
   createVehicleDocumentOfflineAware,
 } from "@/lib/offline/mutations/document-mutations";
 import { docTypeLabel } from "./DocumentPreviewCard";
 
-type EntityKind = "vehicle" | "driver";
+type EntityKind = "vehicle" | "driver" | "manager";
 
 type DocumentUploadDialogProps = {
   entityKind: EntityKind;
@@ -46,10 +48,11 @@ export function DocumentUploadDialog({
 }: DocumentUploadDialogProps) {
   const { t } = useLang();
   const fileRef = useRef<HTMLInputElement>(null);
-  const docTypes = entityKind === "vehicle" ? VEHICLE_DOC_TYPES : DRIVER_DOC_TYPES;
+  const docTypes: readonly string[] =
+    entityKind === "vehicle" ? VEHICLE_DOC_TYPES : entityKind === "manager" ? MANAGER_DOC_TYPES : DRIVER_DOC_TYPES;
 
   const [open, setOpen] = useState(false);
-  const [docType, setDocType] = useState(defaultDocType ?? docTypes[0]);
+  const [docType, setDocType] = useState<string>(defaultDocType ?? docTypes[0]);
   const fields = getDocFieldConfig(entityKind, docType);
   const [docNumber, setDocNumber] = useState("");
   const [issuer, setIssuer] = useState("");
@@ -95,6 +98,11 @@ export function DocumentUploadDialog({
       return;
     }
 
+    if (docType === "DRIVING_LICENSE" && !licenseCategories.trim()) {
+      setError(t("Indiquez les catégories du permis (ex. B,C)."));
+      return;
+    }
+
     setSubmitting(true);
     setError(null);
     try {
@@ -102,10 +110,10 @@ export function DocumentUploadDialog({
         await createVehicleDocumentOfflineAware(entityId, {
           vehicleId: entityId,
           docType,
-          docNumber: docNumber || `DOC-${Date.now()}`,
+          docNumber: docNumber || undefined,
           issuer: issuer || undefined,
           issueDate: issueDate || undefined,
-          expiryDate,
+          expiryDate: expiryDate || undefined,
           fileUrl: "",
           fileOriginalName: file.name,
           fileMimeType: file.type,
@@ -113,10 +121,11 @@ export function DocumentUploadDialog({
           notes: notes || undefined,
         }, file);
       } else {
-        await createDriverDocumentOfflineAware(entityId, {
+        const create = entityKind === "manager" ? createManagerDocumentOfflineAware : createDriverDocumentOfflineAware;
+        await create(entityId, {
           driverId: entityId,
           docType,
-          docNumber: docNumber || `DOC-${Date.now()}`,
+          docNumber: docNumber || undefined,
           licenseCategories:
             docType === "DRIVING_LICENSE" && licenseCategories
               ? licenseCategories
@@ -157,7 +166,8 @@ export function DocumentUploadDialog({
           <DialogHeader>
             <DialogTitle>{t("Ajouter un document")}</DialogTitle>
             <DialogDescription>
-              {t("Formats acceptés : PDF, JPEG, PNG, WebP (max 10 Mo).")}
+              {t("Formats acceptés : PDF, JPEG, PNG, WebP (max 10 Mo).")}{" "}
+              {t("La pièce sera contrôlée avant d'entrer en vigueur ; la version actuelle reste valable en attendant.")}
             </DialogDescription>
           </DialogHeader>
 

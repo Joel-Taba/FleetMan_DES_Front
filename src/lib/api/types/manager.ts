@@ -58,6 +58,8 @@ export type ManagerSubscriptionResponse = {
   currentVehicles: number;
   currentDrivers: number;
   features: PlanFeatureDto[];
+  /** MONTHLY, ANNUAL ou null (plan gratuit, sans date de fin). Limites : 0 = illimité. */
+  billingCycle?: "MONTHLY" | "ANNUAL" | null;
 };
 
 export type FleetResponse = {
@@ -123,6 +125,29 @@ export type ApiVehicle = {
   financialParameters: VehicleFinancial | null;
   maintenanceParameters: VehicleMaintenance | null;
   operationalParameters: VehicleOperational | null;
+  /** Motif du statut courant et, pour un véhicule retiré du parc, sa sortie. */
+  lifecycle?: VehicleLifecycleInfo | null;
+};
+
+export type VehicleLifecycleInfo = {
+  statusReason: string | null;
+  statusChangedAt: string | null;
+  retiredAt: string | null;
+  retirementType: string | null;
+  retirementReason: string | null;
+  salePrice: number | null;
+};
+
+export type DriverAbsence = {
+  id: string;
+  driverId: string;
+  /** LEAVE (congé), SICK_LEAVE (arrêt maladie) ou SUSPENSION. */
+  type: string;
+  startDate: string;
+  endDate: string | null;
+  reason: string | null;
+  createdAt: string | null;
+  cancelledAt: string | null;
 };
 
 export type ApiDriver = {
@@ -139,9 +164,61 @@ export type ApiDriver = {
   assignedVehicleId: string | null;
   photoUrl: string | null;
   onActiveTrip?: boolean;
+  /** Statut contractuel : ACTIVE ou LEFT ; `status` donne le statut du jour (ACTIVE, ON_LEAVE, SUSPENDED, LEFT). */
+  contractStatus?: string | null;
+  hireDate?: string | null;
+  leftAt?: string | null;
+  leftReason?: string | null;
+  currentAbsence?: DriverAbsence | null;
+  nextAbsence?: DriverAbsence | null;
+  fleetName?: string | null;
+  assignedVehicleLabel?: string | null;
 };
 
-export type VehicleDocumentResponse = {
+/** Champs communs de revue et de version (fleet.documents). */
+export type DocumentReviewFields = {
+  /** PENDING, APPROVED ou REJECTED ; `status` en découle : PENDING, REJECTED, VALID, EXPIRING_SOON, EXPIRED, REPLACED, ARCHIVED. */
+  reviewStatus?: string;
+  rejectionReason?: string | null;
+  reviewedAt?: string | null;
+  version?: number;
+  /** Version en vigueur de la pièce. */
+  current?: boolean;
+  archiveReason?: string | null;
+  submittedBy?: string | null;
+  targetType?: string;
+  targetId?: string;
+  targetName?: string | null;
+};
+
+export type DocumentChecklistItem = {
+  docType: string;
+  legal: boolean;
+  mandatory: boolean;
+  /** OK, EXPIRING, EXPIRED, PENDING, REJECTED ou MISSING. */
+  state: string;
+  expiryDate: string | null;
+  documentId: string | null;
+  renewalPending: boolean;
+};
+
+export type DocumentCatalogEntry = {
+  targetType: string;
+  docType: string;
+  legal: boolean;
+  mandatory: boolean;
+  expiryRequired: boolean;
+};
+
+export type MissingDocumentPiece = {
+  entityType: string;
+  entityId: string;
+  entityName: string;
+  docType: string;
+  state: string;
+};
+
+export type VehicleDocumentResponse = DocumentReviewFields & {
   id: string;
   vehicleId: string;
   docType: string;
@@ -160,7 +237,7 @@ export type VehicleDocumentResponse = {
   updatedAt: string;
 };
 
-export type DriverDocumentResponse = {
+export type DriverDocumentResponse = DocumentReviewFields & {
   id: string;
   driverId: string;
   docType: string;
@@ -195,6 +272,8 @@ export type TripDetailLine = {
   quantity?: number;
   weight?: number;
   departureQuantity?: number;
+  /** Quantité livrée à destination (étape d'arrivée). */
+  deliveredQuantity?: number | null;
   returnQuantity?: number;
 };
 
@@ -226,8 +305,16 @@ export type ApiTrip = {
   computedDistanceKm?: number | null;
   computedFuelConsumed?: number | null;
   missionObject?: string | null;
-  missionCost?: number | null;
-  missionCostCurrency?: string | null;
+  destinationLocation?: string | null;
+  destinationLat?: number | null;
+  destinationLng?: number | null;
+  /** Arrivée à destination (livraison), avant le retour à la base. */
+  arrivedAt?: string | null;
+  arrivalLocation?: string | null;
+  arrivalNotes?: string | null;
+  /** Poste (affectation) pendant lequel le trajet est effectué. */
+  assignmentId?: string | null;
+  cancelReason?: string | null;
   departureRegisteredAt?: string | null;
   /** Véhicule immobilisé par un incident grave pendant le trajet (mission suspendue). */
   interruptedAt?: string | null;
@@ -256,15 +343,32 @@ export type AssignmentResponse = {
   fleetId: string;
   vehicleId: string;
   driverId: string;
-  missionId: string | null;
   startDatetime: string;
   endDatetime: string;
   status: string;
-  startLocation: string | null;
-  endLocation: string | null;
-  estimatedKm: number | null;
+  /** Km du poste : somme des trajets terminés, posée à la fin automatique du poste. */
   actualKm: number | null;
   notes: string | null;
+  createdAt: string;
+  /** Trajets rattachés au poste. */
+  tripCount?: number;
+};
+
+/** Complément de chargement signalé en route par le chauffeur. */
+export type MissionSubmission = {
+  id: string;
+  tripId: string;
+  submittedBy: string;
+  changeType: "ADD" | "REMOVE";
+  detailId: string | null;
+  itemType: string;
+  description: string | null;
+  quantity: number | null;
+  weight: number | null;
+  notes: string | null;
+  status: "PENDING" | "APPROVED" | "REJECTED";
+  rejectionReason: string | null;
+  reviewedAt: string | null;
   createdAt: string;
 };
 
@@ -283,6 +387,10 @@ export type IncidentResponse = {
   vehicleRegistration: string | null;
   driverId: string | null;
   driverFullName: string | null;
+  report?: string | null;
+  reportedBy?: string | null;
+  policeReportNumber?: string | null;
+  insuranceClaimNumber?: string | null;
 };
 
 export type MaintenanceResponse = {
@@ -316,6 +424,12 @@ export type ComplianceReportDto = {
   validDocuments: number;
   expiringSoonDocuments: number;
   expiredDocuments: number;
+  /** Pièces exigées absentes, en attente de contrôle, rejetées. */
+  missingDocuments?: number;
+  pendingDocuments?: number;
+  rejectedDocuments?: number;
+  compliantTargets?: number;
+  totalTargets?: number;
   complianceRate: number;
 };
 
@@ -422,6 +536,15 @@ export type ExpenseResponse = {
   driverId: string | null;
   driverFullName: string | null;
   createdAt: string;
+  /** Auteur de la saisie : il ne peut pas valider sa propre dépense. */
+  createdBy?: string | null;
+  /** MANAGER ou ADMIN (saisie par un gestionnaire, au-dessus du seuil, ou dépassement de budget). */
+  approvalLevel?: "MANAGER" | "ADMIN" | null;
+  overBudget?: boolean;
+  /** Justificatif, exigé pour approuver une dépense manuelle. */
+  receiptUrl?: string | null;
+  receiptName?: string | null;
+  receiptMime?: string | null;
 };
 
 export type ExpenseSummaryResponse = {
@@ -432,4 +555,175 @@ export type ExpenseSummaryResponse = {
   toll: number;
   other: number;
   total: number;
+};
+
+// ── Suivi des budgets ───────────────────────────────────────────────────────
+
+export type BudgetUsage = {
+  /** Plafond du niveau ; null s'il n'en a pas (véhicule sans budget, flotte sans enveloppe). */
+  budget: number | null;
+  consumed: number;
+  /** Dépenses en attente de validation, pas encore imputées. */
+  pending: number;
+  remaining: number | null;
+  rate: number | null;
+  /** Fin de mois au rythme actuel ; null si le mois n'a pas commencé. */
+  projected: number | null;
+};
+
+export type VehicleBudgetUsage = {
+  vehicleId: string;
+  plate: string | null;
+  budgetId: string | null;
+  usage: BudgetUsage;
+  alertLevel: string | null;
+  expenseCount: number;
+  km: number;
+  costPerKm: number | null;
+};
+
+export type FleetBudgetUsage = {
+  fleetId: string;
+  name: string;
+  managerName: string | null;
+  budgetId: string | null;
+  usage: BudgetUsage;
+  alertLevel: string | null;
+  allocatedToVehicles: number;
+  unallocated: number | null;
+  km: number;
+  costPerKm: number | null;
+  vehicles: VehicleBudgetUsage[];
+};
+
+export type BudgetShare = { key: string; label: string | null; amount: number; count: number; share: number };
+
+export type BudgetTrackedExpense = {
+  id: string;
+  plate: string | null;
+  driverName: string | null;
+  type: string;
+  source: string;
+  amount: number;
+  date: string;
+  description: string | null;
+};
+
+export type BudgetOverview = {
+  month: string;
+  daysElapsed: number;
+  daysInMonth: number;
+  totals: BudgetUsage;
+  allocatedToVehicles: number;
+  approvedCount: number;
+  pendingCount: number;
+  rejectedCount: number;
+  rejectedAmount: number;
+  overBudgetCount: number;
+  km: number;
+  costPerKm: number | null;
+  fleets: FleetBudgetUsage[];
+  byType: BudgetShare[];
+  byDriver: BudgetShare[];
+  bySource: BudgetShare[];
+  trend: { month: string; budget: number; consumed: number }[];
+  daily: { date: string; cumulative: number }[];
+  topExpenses: BudgetTrackedExpense[];
+};
+
+export type BudgetLedgerEntry = {
+  at: string;
+  /** EXPENSE, CREATED, AMOUNT_CHANGED, DELETED, THRESHOLD_80, THRESHOLD_100 ou RECOVERED. */
+  kind: string;
+  amount: number | null;
+  oldAmount: number | null;
+  budgetAfter: number;
+  consumedAfter: number;
+  remainingAfter: number;
+  expenseType: string | null;
+  description: string | null;
+  vehiclePlate: string | null;
+  driverName: string | null;
+  source: string | null;
+  expenseId: string | null;
+  submittedBy: string | null;
+  validatedBy: string | null;
+  validatedAt: string | null;
+  receiptUrl: string | null;
+  overBudget: boolean;
+  actor: string | null;
+  note: string | null;
+};
+
+export type BudgetLedgerOpenExpense = {
+  id: string;
+  date: string;
+  type: string;
+  amount: number;
+  description: string | null;
+  vehiclePlate: string | null;
+  driverName: string | null;
+  approvalLevel: string | null;
+  rejectionReason: string | null;
+  submittedBy: string | null;
+};
+
+export type BudgetLedger = {
+  budgetId: string;
+  scope: string;
+  entityName: string | null;
+  month: string;
+  amount: number;
+  consumed: number;
+  remaining: number;
+  alertLevel: string;
+  entries: BudgetLedgerEntry[];
+  pending: BudgetLedgerOpenExpense[];
+  rejected: BudgetLedgerOpenExpense[];
+};
+
+// ── Dossier d'incident ──────────────────────────────────────────────────────
+
+export type IncidentCaseDetails = {
+  locationLabel: string | null;
+  estimatedCost: number | null;
+  injuries: boolean;
+  injuriesCount: number | null;
+  thirdPartyInvolved: boolean;
+  thirdPartyName: string | null;
+  thirdPartyPlate: string | null;
+  thirdPartyInsurer: string | null;
+  thirdPartyContact: string | null;
+  insuranceStatus: string;
+  insurerName: string | null;
+  refundAmount: number | null;
+  refundDate: string | null;
+  rootCause: string | null;
+  correctiveAction: string | null;
+  responsibility: string;
+  maintenanceId: string | null;
+  handlerId: string | null;
+  acknowledgedAt: string | null;
+  closedAt: string | null;
+  cancelledAt: string | null;
+  cancelReason: string | null;
+};
+
+export type IncidentCase = {
+  incident: IncidentResponse;
+  details: IncidentCaseDetails;
+  tripCode: string | null;
+  handlerName: string | null;
+  reportedByName: string | null;
+  vehicleStatus: string | null;
+  vehicleImmobilized: boolean;
+  vehicleDrivable: boolean;
+  attachments: { id: string; kind: string; fileUrl: string; fileName: string | null; mimeType: string | null; uploadedBy: string | null; createdAt: string }[];
+  timeline: { at: string; type: string; fromStatus: string | null; toStatus: string | null; actor: string | null; note: string | null }[];
+  costs: { id: string; type: string; amount: number; description: string | null; status: string; approvalLevel: string | null; receiptUrl: string | null; date: string; rejectionReason: string | null; source: string }[];
+  approvedCosts: number;
+  pendingCosts: number;
+  netCost: number;
+  closureGaps: string[];
+  handlers: { id: string; name: string }[];
 };

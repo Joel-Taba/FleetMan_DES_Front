@@ -8,9 +8,9 @@ import {
   useMemo,
   useState,
 } from "react";
-import { DEFAULT_LANG, EN, setCurrentLang, tr, type Lang } from "./i18n-messages";
+import { DEFAULT_LANG, LANGUAGES, setCurrentLang, tr, translate, type Lang } from "./i18n-messages";
 
-export { DEFAULT_LANG, tr, type Lang };
+export { DEFAULT_LANG, LANGUAGES, tr, type Lang };
 
 type I18nValue = {
   lang: Lang;
@@ -33,7 +33,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
       typeof window !== "undefined"
         ? (window.localStorage.getItem(STORAGE_KEY) as Lang | null)
         : null;
-    if (saved === "fr" || saved === "en") setLangState(saved);
+    if (saved && LANGUAGES.some((l) => l.code === saved)) setLangState(saved);
   }, []);
 
   useEffect(() => {
@@ -49,13 +49,13 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const toggle = useCallback(() => {
-    setLang(lang === "fr" ? "en" : "fr");
+    setLang(LANGUAGES[(LANGUAGES.findIndex((l) => l.code === lang) + 1) % LANGUAGES.length].code);
   }, [lang, setLang]);
 
   setCurrentLang(lang);
 
   const t = useCallback(
-    (s: string) => (lang === "fr" ? s : EN[s] ?? s),
+    (s: string) => translate(lang, s),
     [lang]
   );
 
@@ -75,7 +75,7 @@ export function useLang(): I18nValue {
       lang: DEFAULT_LANG,
       setLang: () => {},
       toggle: () => {},
-      t: (s: string) => EN[s] ?? s,
+      t: (s: string) => translate(DEFAULT_LANG, s),
     };
   }
   return ctx;

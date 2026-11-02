@@ -13,7 +13,9 @@ const DEFAULT_CATEGORY_BY_TYPE: Record<string, string> = {
   TRAILER: "E",
 };
 
-type LicenseLike = { docType: string; licenseCategories?: string | null; expiryDate?: string | null };
+type LicenseLike = { docType: string; licenseCategories?: string | null; expiryDate?: string | null
+  reviewStatus?: string;
+  current?: boolean; };
 
 export function defaultLicenseCategoryFor(vehicleTypeCode?: string | null): string | null {
   if (!vehicleTypeCode) return null;
@@ -45,7 +47,11 @@ export function driverLicenseError(
   requiredCategory: string | null | undefined,
   validOn: string
 ): string | null {
-  const licenses = documents.filter((d) => d.docType === "DRIVING_LICENSE");
+  const licenses = documents.filter(
+    (d) => d.docType === "DRIVING_LICENSE"
+      && (d.reviewStatus === undefined || d.reviewStatus === "APPROVED")
+      && d.current !== false
+  );
   if (licenses.length === 0) {
     return tr("Ce chauffeur n'a aucun permis de conduire enregistré : ajoutez-le dans ses documents.");
   }

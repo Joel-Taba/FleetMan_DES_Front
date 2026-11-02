@@ -46,7 +46,7 @@ export function Hero() {
               <ArrowRight className="h-5 w-5" />
             </Link>
           </Button>
-          <Button variant="outline" size="lg" asChild>
+          <Button variant="outline" size="lg" className="border-white/40 text-white hover:bg-white/10" asChild>
             <a href="#fonctionnalites">{t("En savoir plus")}</a>
           </Button>
         </div>

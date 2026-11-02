@@ -79,7 +79,7 @@ export function SyncStatusBadge({ className }: SyncStatusBadgeProps) {
         )}
       >
         <CloudOff className="h-3.5 w-3.5" />
-        Hors ligne
+        {t("Hors ligne")}
         {pendingCount > 0 ? ` · ${pendingCount}` : ""}
       </Link>
     );

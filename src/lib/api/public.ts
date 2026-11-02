@@ -12,6 +12,10 @@ export type PublicSubscriptionPlan = {
   currency: string;
   features: string;
   isActive: boolean;
+  sortOrder?: number;
+  recommended?: boolean;
+  includedFeatures?: string[];
+  free?: boolean;
 };
 
 export type RegisterManagerDocument = {
@@ -35,6 +39,7 @@ export type RegisterManagerBody = {
   lastName: string;
   companyName: string;
   requestedPlanId?: string;
+  requestedBillingCycle?: "MONTHLY" | "ANNUAL";
   documents: RegisterManagerDocument[];
 };
 

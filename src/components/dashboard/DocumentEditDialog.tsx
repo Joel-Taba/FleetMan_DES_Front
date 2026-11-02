@@ -14,14 +14,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useLang } from "@/lib/i18n";
 import { getDocFieldConfig } from "@/lib/documents";
-import { updateDriverDocument, updateVehicleDocument } from "@/lib/api/manager";
+import { updateDocument } from "@/lib/api/manager";
 import type { DocumentPreview } from "./DocumentPreviewCard";
 
-type EntityKind = "vehicle" | "driver";
+type EntityKind = "vehicle" | "driver" | "manager";
 
 type DocumentEditDialogProps = {
   entityKind: EntityKind;
-  entityId: string;
   document: DocumentPreview;
   licenseCategories?: string | null;
   issuer?: string | null;
@@ -34,7 +33,6 @@ type DocumentEditDialogProps = {
 
 export function DocumentEditDialog({
   entityKind,
-  entityId,
   document,
   licenseCategories,
   issuer,
@@ -76,21 +74,14 @@ export function DocumentEditDialog({
     setSubmitting(true);
     setError(null);
     try {
-      const body = {
-        docType: document.docType,
-        docNumber: docNumber || document.docNumber,
+      await updateDocument(document.id, {
+        docNumber: docNumber || undefined,
         issuer: issuerVal || undefined,
         issueDate: issueDateVal || undefined,
         expiryDate: expiryDate || undefined,
-        fileUrl: document.fileUrl,
         notes: notesVal || undefined,
         licenseCategories: fields.showLicenseCategories ? licenseCat || undefined : undefined,
-      };
-      if (entityKind === "vehicle") {
-        await updateVehicleDocument(entityId, document.id, body);
-      } else {
-        await updateDriverDocument(entityId, document.id, body);
-      }
+      });
       onOpenChange(false);
       onUpdated?.();
     } catch (err) {

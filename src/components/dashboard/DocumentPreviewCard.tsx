@@ -8,6 +8,7 @@ import { useLang } from "@/lib/i18n";
 import { resolveFileUrl } from "@/lib/documents";
 import { openSecureFile, useSecureFile } from "@/lib/files/secure-file";
 import { cn } from "@/lib/utils";
+import { codeLabel } from "@/lib/labels";
 
 export type DocumentPreview = {
   id: string;
@@ -27,11 +28,11 @@ export type DocumentPreview = {
 const DOC_TYPE_LABELS: Record<string, string> = {
   INSURANCE: "Assurance",
   REGISTRATION: "Carte grise",
-  TECHNICAL_CONTROL: "Contrôle technique",
+  TECHNICAL_CONTROL: "Visite technique",
   TAX_STICKER: "Vignette",
-  TRANSPORT_PERMIT: "Permis transport",
+  TRANSPORT_PERMIT: "Licence de transport",
   DRIVING_LICENSE: "Permis de conduire",
-  MEDICAL_CERT: "Certificat médical",
+  MEDICAL_CERT: "Visite médicale",
   PROFESSIONAL_CARD: "Carte professionnelle",
   WORK_CONTRACT: "Contrat de travail",
   ID_CARD: "Pièce d'identité",
@@ -39,17 +40,6 @@ const DOC_TYPE_LABELS: Record<string, string> = {
   DOMICILE_PROOF: "Justificatif de domicile",
   COMPANY_REGISTRATION: "Immatriculation entreprise",
   OTHER: "Autre",
-};
-
-/** Onglets véhicule auxquels chaque type de document est rattaché */
-export const VEHICLE_DOC_TAB: Record<string, string> = {
-  REGISTRATION: "identity",
-  TRANSPORT_PERMIT: "identity",
-  ID_CARD: "identity",
-  INSURANCE: "financial",
-  TAX_STICKER: "financial",
-  TECHNICAL_CONTROL: "maintenance",
-  OTHER: "maintenance",
 };
 
 export function docTypeLabel(type: string, t: (s: string) => string) {
@@ -166,7 +156,7 @@ export function DocumentPreviewCard({
               variant={
                 doc.status === "VALID" || doc.status === "KYC_VALID"
                   ? "success"
-                  : doc.status === "EXPIRED" || doc.status === "KYC_INVALID"
+                  : doc.status === "EXPIRED" || doc.status === "KYC_INVALID" || doc.status === "REJECTED"
                     ? "destructive"
                     : "warning"
               }
@@ -176,7 +166,7 @@ export function DocumentPreviewCard({
                 ? t("Validé KYC")
                 : doc.status === "KYC_INVALID"
                   ? t("Rejeté KYC")
-                  : doc.status}
+                  : codeLabel(doc.status)}
             </Badge>
           )}
           {verificationStatus === "ACCEPTED" && (

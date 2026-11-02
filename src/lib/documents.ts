@@ -31,6 +31,8 @@ export const DRIVER_DOC_TYPES = [
   "OTHER",
 ] as const;
 
+export const MANAGER_DOC_TYPES = ["ID_CARD", "WORK_CONTRACT", "OTHER"] as const;
+
 /** Documents requis lors de l'inscription gestionnaire */
 export const SUBSCRIPTION_DOC_TYPES = [
   "ID_CARD",
@@ -140,7 +142,7 @@ export const DRIVER_DOC_FIELD_CONFIG: Record<string, DocFieldConfig> = {
 };
 
 export function getDocFieldConfig(
-  entityKind: "vehicle" | "driver",
+  entityKind: "vehicle" | "driver" | "manager",
   docType: string
 ): DocFieldConfig {
   const map = entityKind === "vehicle" ? VEHICLE_DOC_FIELD_CONFIG : DRIVER_DOC_FIELD_CONFIG;

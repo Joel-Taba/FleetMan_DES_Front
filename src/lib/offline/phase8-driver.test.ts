@@ -19,7 +19,7 @@ describe("phase 8 offline driver", () => {
   it("mock API serves active trip for demo driver", async () => {
     const trip = await MockApiProvider.get("/api/v1/trips/my-active");
     assert.equal((trip as { driverId: string }).driverId, "user-driver-001");
-    assert.ok(["DEPARTED", "RETURNING"].includes((trip as { status: string }).status));
+    assert.ok(["DEPARTED", "ARRIVED"].includes((trip as { status: string }).status));
   });
 
   it("mock API serves driver assignments", async () => {

@@ -34,7 +34,7 @@ export function DriverOfflineSection() {
             className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-2 text-sm font-semibold text-primary-foreground"
           >
             <RefreshCw className="h-4 w-4" />
-            Sync
+            {t("Sync")}
           </Link>
         </div>
       </CardContent>

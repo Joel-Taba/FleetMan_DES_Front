@@ -6,7 +6,7 @@ import type {
 } from "@/lib/api/types/manager";
 import { getEntity, listEntities } from "@/lib/offline/repositories/entity-store";
 
-const ACTIVE_TRIP_STATUSES = new Set(["DEPARTED", "RETURNING"]);
+const ACTIVE_TRIP_STATUSES = new Set(["DEPARTED", "ARRIVED"]);
 
 export async function findMyDriverProfileFromCache(
   driverId: string

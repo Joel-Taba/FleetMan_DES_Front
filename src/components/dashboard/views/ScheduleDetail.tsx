@@ -11,6 +11,8 @@ import { useApiQuery } from "@/hooks/use-api-query";
 import { archiveSchedule, fetchSchedule, publishSchedule } from "@/lib/api/manager";
 import { useState } from "react";
 import { useLang } from "@/lib/i18n";
+import { codeLabel } from "@/lib/labels";
+import { appLocale } from "@/lib/i18n-messages";
 
 const statusVariant: Record<string, "muted" | "success" | "default" | "outline"> = {
   DRAFT: "muted",
@@ -26,6 +28,8 @@ export function ScheduleDetail({ id }: { id: string }) {
   const [acting, setActing] = useState(false);
 
   async function handlePublish() {
+    if (typeof window !== "undefined"
+        && !window.confirm(t("Publier ce programme ? Chaque chauffeur concerné sera notifié de ses postes."))) return;
     setActing(true);
     try {
       await publishSchedule(id);
@@ -62,28 +66,28 @@ export function ScheduleDetail({ id }: { id: string }) {
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
                   <Badge variant={statusVariant[schedule.status] ?? "outline"} className="mb-2">
-                    {schedule.status}
+                    {codeLabel(schedule.status)}
                   </Badge>
                   <h1 className="font-display text-2xl font-bold sm:text-3xl">{schedule.title}</h1>
                   <p className="mt-2 text-white/80">
-                    {new Date(schedule.startDate).toLocaleDateString("fr-FR")} —{" "}
-                    {new Date(schedule.endDate).toLocaleDateString("fr-FR")}
+                    {new Date(schedule.startDate).toLocaleDateString(appLocale())} —{" "}
+                    {new Date(schedule.endDate).toLocaleDateString(appLocale())}
                   </p>
-                  <p className="mt-1 text-sm text-white/70">{schedule.periodType}</p>
+                  <p className="mt-1 text-sm text-white/70">{codeLabel(schedule.periodType)}</p>
                 </div>
                 <div className="flex gap-2">
                   {schedule.status === "DRAFT" && (
                     <Button variant="secondary" size="sm" disabled={acting} onClick={handlePublish}>
-                      <Send className="h-4 w-4" /> Publier
+                      <Send className="h-4 w-4" /> {t("Publier")}
                     </Button>
                   )}
                   {schedule.status === "PUBLISHED" && (
                     <Button variant="secondary" size="sm" disabled={acting} onClick={handleArchive}>
-                      <Archive className="h-4 w-4" /> Archiver
+                      <Archive className="h-4 w-4" /> {t("Archiver")}
                     </Button>
                   )}
                   <Button variant="secondary" size="sm" onClick={() => router.push("/dashboard/manager/assignments")}>
-                    <Plus className="h-4 w-4" /> Affectation
+                    <Plus className="h-4 w-4" /> {t("Affectation")}
                   </Button>
                 </div>
               </div>
@@ -91,12 +95,12 @@ export function ScheduleDetail({ id }: { id: string }) {
 
             <Card>
               <CardContent className="p-6">
-                <h2 className="font-semibold">Notes</h2>
+                <h2 className="font-semibold">{t("Notes")}</h2>
                 <p className="mt-2 text-sm text-muted-foreground">
                   {schedule.notes ?? "Aucune note pour ce planning."}
                 </p>
                 <p className="mt-4 text-xs text-muted-foreground">
-                  Créé le {new Date(schedule.createdAt).toLocaleString("fr-FR")}
+                  {t("Créé le")} {new Date(schedule.createdAt).toLocaleString(appLocale())}
                 </p>
               </CardContent>
             </Card>

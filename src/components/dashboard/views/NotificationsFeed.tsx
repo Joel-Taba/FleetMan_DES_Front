@@ -11,6 +11,7 @@ import { fetchAlertEvents, markAlertAsRead } from "@/lib/api/manager";
 import { formatRelativeTime } from "@/lib/api/mappers/manager";
 import { cn } from "@/lib/utils";
 import { useLang } from "@/lib/i18n";
+import { humanizeCodesInText } from "@/lib/labels";
 
 const typeIcons: Record<string, { icon: typeof Wrench; color: string }> = {
   MAINTENANCE: { icon: Wrench, color: "bg-primary/15 text-primary" },
@@ -101,8 +102,8 @@ export function NotificationsFeed() {
                   <Icon className="h-5 w-5" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <p className="font-semibold">{n.title}</p>
-                  <p className="text-sm text-muted-foreground">{n.message}</p>
+                  <p className="font-semibold">{humanizeCodesInText(n.title)}</p>
+                  <p className="text-sm text-muted-foreground">{humanizeCodesInText(n.message)}</p>
                   <p className="mt-1 text-xs text-muted-foreground">{formatRelativeTime(n.sentAt)}</p>
                 </div>
                 {n.unread && <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-primary" />}

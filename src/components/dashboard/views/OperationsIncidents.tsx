@@ -1,7 +1,8 @@
 "use client";
 
+import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Plus } from "lucide-react";
+import { ChevronRight, Plus } from "lucide-react";
 import { PageHeader } from "../PageHeader";
 import { DataGate } from "../DataGate";
 import { LicensePlate } from "../LicensePlate";
@@ -10,10 +11,8 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  createIncidentOfflineAware,
-  updateIncidentStatusOfflineAware,
-} from "@/lib/offline/mutations/operations-mutations";
+import { createIncidentOfflineAware } from "@/lib/offline/mutations/operations-mutations";
+import { IncidentDeclareForm, type IncidentFormValues } from "../IncidentDeclareForm";
 import {
   useManagerDrivers,
   useManagerIncidents,
@@ -26,6 +25,7 @@ import { fetchManagerProfile } from "@/lib/api/manager";
 import { driverLabel, formatDateTime } from "@/lib/api/mappers/manager";
 import { cn } from "@/lib/utils";
 import { useLang } from "@/lib/i18n";
+import { codeLabel } from "@/lib/labels";
 
 const severityVariant: Record<string, "muted" | "warning" | "destructive"> = {
   LOW: "muted",
@@ -52,38 +52,32 @@ export function OperationsIncidents() {
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
-  const [form, setForm] = useState({
-    type: "BREAKDOWN",
-    description: "",
-    severity: "MEDIUM",
-    vehicleId: "",
-    reportedBy: "",
-  });
+  const [vehicleId, setVehicleId] = useState("");
+  const [reportedBy, setReportedBy] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
 
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
-    if (!form.vehicleId) return;
+  async function handleCreate(values: IncidentFormValues) {
+    if (!vehicleId) {
+      setFormError(t("Sélectionner un véhicule"));
+      return;
+    }
     setSubmitting(true);
+    setFormError(null);
     try {
-      await createIncidentOfflineAware({
-        type: form.type,
-        description: form.description,
-        severity: form.severity,
-        vehicleId: form.vehicleId,
-        reportedBy: form.reportedBy,
-      });
+      await createIncidentOfflineAware({ ...values, vehicleId, reportedBy });
       setDialogOpen(false);
-      setForm({ type: "BREAKDOWN", description: "", severity: "MEDIUM", vehicleId: "", reportedBy: "" });
+      setVehicleId("");
+      setReportedBy("");
       refetch();
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : t("Action impossible."));
     } finally {
       setSubmitting(false);
     }
   }
 
-  async function handleResolve(id: string) {
-    await updateIncidentStatusOfflineAware(id, "RESOLVED");
-    refetch();
-  }
+  const rows = (incidents ?? []).filter((i) => showAll || i.isOpen);
 
   return (
     <div>
@@ -92,62 +86,38 @@ export function OperationsIncidents() {
           <DialogTrigger asChild>
             <Button><Plus className="h-4 w-4" /> {t("Déclarer un incident")}</Button>
           </DialogTrigger>
-          <DialogContent className="max-w-md">
+          <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
             <DialogHeader><DialogTitle>{t("Déclarer un incident")}</DialogTitle></DialogHeader>
-            <form onSubmit={handleCreate} className="space-y-4">
-              <div className="space-y-2">
-                <Label>{t("Véhicule *")}</Label>
-                <select required className="h-10 w-full rounded-lg border px-3 text-sm" value={form.vehicleId} onChange={(e) => setForm((f) => ({ ...f, vehicleId: e.target.value }))}>
-                  <option value="">{t("Sélectionner un véhicule")}</option>
-                  {(vehicles ?? []).map((v) => (
-                    <option key={v.id} value={v.id}>{v.licensePlate} — {v.brand} {v.model}</option>
-                  ))}
-                </select>
+            <IncidentDeclareForm onSubmit={(v) => void handleCreate(v)} submitting={submitting} error={formError} submitLabel={t("Déclarer")} showEstimate>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="inc-vehicle">{t("Véhicule *")}</Label>
+                  <select id="inc-vehicle" required className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm" value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}>
+                    <option value="">{t("Sélectionner un véhicule")}</option>
+                    {(vehicles ?? []).filter((v) => v.status !== "RETIRED").map((v) => (
+                      <option key={v.id} value={v.id}>{v.licensePlate} — {v.brand} {v.model}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="inc-reporter">{t("Signalé par")}</Label>
+                  <Input id="inc-reporter" list="incident-reporters" value={reportedBy} onChange={(e) => setReportedBy(e.target.value)} placeholder={t("Nom du déclarant")} />
+                  <datalist id="incident-reporters">
+                    {reporters.map((name) => <option key={name} value={name} />)}
+                  </datalist>
+                </div>
               </div>
-              <div className="space-y-2">
-                <Label>{t("Type *")}</Label>
-                <select className="h-10 w-full rounded-lg border px-3 text-sm" value={form.type} onChange={(e) => setForm((f) => ({ ...f, type: e.target.value }))}>
-                  {["ACCIDENT", "BREAKDOWN", "THEFT", "VANDALISM", "TRAFFIC_VIOLATION", "OTHER"].map((type) => (
-                    <option key={type} value={type}>{type}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-2">
-                <Label>{t("Sévérité")}</Label>
-                <select className="h-10 w-full rounded-lg border px-3 text-sm" value={form.severity} onChange={(e) => setForm((f) => ({ ...f, severity: e.target.value }))}>
-                  {["LOW", "MEDIUM", "HIGH", "CRITICAL"].map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-2">
-                <Label>{t("Description")}</Label>
-                <Input value={form.description} onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))} />
-              </div>
-              <div className="space-y-2">
-                <Label>{t("Signalé par")}</Label>
-                <Input
-                  list="incident-reporters"
-                  value={form.reportedBy}
-                  onChange={(e) => setForm((f) => ({ ...f, reportedBy: e.target.value }))}
-                  placeholder={t("Nom du déclarant")}
-                />
-                <datalist id="incident-reporters">
-                  {reporters.map((name) => (
-                    <option key={name} value={name} />
-                  ))}
-                </datalist>
-              </div>
-              <div className="flex justify-end gap-2">
-                <Button type="button" variant="secondary" onClick={() => setDialogOpen(false)}>{t("Annuler")}</Button>
-                <Button type="submit" disabled={submitting}>{submitting ? t("Envoi…") : t("Déclarer")}</Button>
-              </div>
-            </form>
+            </IncidentDeclareForm>
           </DialogContent>
         </Dialog>
       </PageHeader>
 
-      <DataGate loading={loading} error={error} empty={(incidents ?? []).length === 0} emptyMessage={t("Aucun incident déclaré.")}>
+      <label className="mb-4 flex items-center gap-2 text-sm">
+        <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
+        {t("Afficher aussi les dossiers résolus, clôturés et annulés")}
+      </label>
+
+      <DataGate loading={loading} error={error} empty={rows.length === 0} emptyMessage={t("Aucun incident déclaré.")}>
         <div className="overflow-x-auto rounded-xl border bg-card">
           <table className="w-full text-sm">
             <thead className="border-b bg-muted/50">
@@ -163,21 +133,21 @@ export function OperationsIncidents() {
               </tr>
             </thead>
             <tbody>
-              {(incidents ?? []).map((inc) => (
+              {rows.map((inc) => (
                 <tr key={inc.id} className={cn("border-t", inc.isCritical && "bg-destructive/5")}>
                   <td className="px-4 py-3 align-middle whitespace-nowrap">{formatDateTime(inc.incidentDateTime)}</td>
                   <td className="px-4 py-3 align-middle"><LicensePlate plate={inc.vehicleRegistration ?? "—"} /></td>
                   <td className="px-4 py-3 align-middle">{inc.driverFullName ?? "—"}</td>
-                  <td className="px-4 py-3 align-middle"><Badge variant="outline">{inc.type}</Badge></td>
-                  <td className="px-4 py-3 align-middle"><Badge variant={severityVariant[inc.severity] ?? "muted"}>{inc.severity}</Badge></td>
+                  <td className="px-4 py-3 align-middle"><Badge variant="outline">{codeLabel(inc.type)}</Badge></td>
+                  <td className="px-4 py-3 align-middle"><Badge variant={severityVariant[inc.severity] ?? "muted"}>{codeLabel(inc.severity)}</Badge></td>
                   <td className="max-w-xs truncate px-4 py-3 align-middle">{inc.description ?? "—"}</td>
-                  <td className="px-4 py-3 align-middle"><Badge>{inc.status}</Badge><IncidentSyncBadge entityId={inc.id} /></td>
+                  <td className="px-4 py-3 align-middle"><Badge>{codeLabel(inc.status)}</Badge><IncidentSyncBadge entityId={inc.id} /></td>
                   <td className="px-4 py-3 align-middle text-right">
-                    {inc.isOpen && (
-                      <Button size="sm" variant="default" onClick={() => void handleResolve(inc.id)}>
-                        Résoudre
-                      </Button>
-                    )}
+                    <Button size="sm" variant="ghost" className="gap-1" asChild>
+                      <Link href={`/dashboard/manager/operations/incidents/${inc.id}`}>
+                        {t("Ouvrir le dossier")} <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                      </Link>
+                    </Button>
                   </td>
                 </tr>
               ))}

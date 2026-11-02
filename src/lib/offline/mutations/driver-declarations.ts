@@ -2,6 +2,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import {
   createFuelRechargeOfflineAware,
   createIncidentOfflineAware,
+  type CreateIncidentInput,
   createMaintenanceOfflineAware,
 } from "@/lib/offline/mutations/operations-mutations";
 import { findMyDriverProfileFromCache } from "@/lib/offline/driver-lookup";
@@ -24,21 +25,9 @@ async function resolveDriverContext() {
   return { driverId: user.id, vehicleId };
 }
 
-export async function declareIncidentOfflineAware(body: {
-  type: string;
-  description?: string;
-  severity?: string;
-  location?: string;
-}) {
+export async function declareIncidentOfflineAware(body: Omit<CreateIncidentInput, "vehicleId" | "driverId" | "reportedBy">) {
   const { driverId, vehicleId } = await resolveDriverContext();
-  return createIncidentOfflineAware({
-    type: body.type,
-    description: body.description ?? body.location,
-    severity: body.severity ?? "MEDIUM",
-    vehicleId,
-    driverId,
-    reportedBy: driverId,
-  });
+  return createIncidentOfflineAware({ ...body, vehicleId, driverId, reportedBy: driverId });
 }
 
 export async function declareFuelOfflineAware(body: {

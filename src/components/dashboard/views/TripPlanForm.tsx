@@ -26,7 +26,10 @@ import {
   useManagerVehicles,
 } from "@/lib/offline/hooks/useManagerResources";
 import type { TripDetailInput } from "@/lib/api/types/manager";
-import { driverLabel } from "@/lib/api/mappers/manager";
+import { codeLabel } from "@/lib/labels";
+import { driverLabel, isVehicleDispatchable } from "@/lib/api/mappers/manager";
+import { isDriverEmployed, overlappingAbsence } from "@/lib/drivers/status";
+import { localDay } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import {
   parseDecimalInput,
@@ -34,7 +37,6 @@ import {
   validateDecimalInput,
 } from "@/lib/numeric-input";
 
-const CURRENCIES = ["XAF", "EUR", "USD"];
 const STEPS = [
   { id: 1, label: "Ressources" },
   { id: 2, label: "Lieu & horaire" },
@@ -120,29 +122,43 @@ export function TripPlanForm() {
   // un conducteur engagé lundi reste planifiable mercredi. Ici on n'écarte que ce qui
   // est indisponible quel que soit l'horaire ; le chevauchement est vérifié à l'étape
   // « Lieu & horaire », une fois le créneau connu.
+  // Un véhicule en maintenance, immobilisé ou retiré du parc n'est pas proposé ; un chauffeur
+  // parti non plus (ses absences datées sont vérifiées une fois le créneau connu).
   const availableVehicles = useMemo(
-    () => (vehicles ?? []).filter((v) => v.status !== "MAINTENANCE"),
+    () => (vehicles ?? []).filter((v) => isVehicleDispatchable(v.status)),
     [vehicles]
   );
   const availableDrivers = useMemo(
-    () => (drivers ?? []).filter((d) => d.status !== "INACTIVE"),
+    () => (drivers ?? []).filter((d) => isDriverEmployed(d)),
     [drivers]
   );
+
+  /** Binôme habituel : choisir l'un propose l'autre (véhicule attitré) s'il est libre. */
+  function selectDriver(id: string) {
+    setDriverId(id);
+    const regular = availableDrivers.find((d) => d.userId === id)?.assignedVehicleId;
+    if (!vehicleId && regular && availableVehicles.some((v) => v.id === regular)) setVehicleId(regular);
+  }
+
+  function selectVehicle(id: string) {
+    setVehicleId(id);
+    const regular = availableDrivers.find((d) => d.assignedVehicleId === id)?.userId;
+    if (!driverId && regular) setDriverId(regular);
+  }
 
   const [step, setStep] = useState(1);
   const [vehicleId, setVehicleId] = useState("");
   const [driverId, setDriverId] = useState("");
   const [fleetId, setFleetId] = useState("");
   const [departurePlace, setDeparturePlace] = useState<PlaceResult | null>(DEFAULT_DEPARTURE);
-  const [date, setDate] = useState(new Date().toISOString().split("T")[0]);
+  const [date, setDate] = useState(localDay());
   const [time, setTime] = useState(new Date().toTimeString().slice(0, 5));
-  const [returnDate, setReturnDate] = useState(new Date().toISOString().split("T")[0]);
+  const [returnDate, setReturnDate] = useState(localDay());
   const [returnTime, setReturnTime] = useState("18:00");
   const [kmIndex, setKmIndex] = useState("");
   const [fuelIndex, setFuelIndex] = useState("");
   const [missionObject, setMissionObject] = useState("");
-  const [missionCost, setMissionCost] = useState("");
-  const [missionCostCurrency, setMissionCostCurrency] = useState("XAF");
+  const [destinationPlace, setDestinationPlace] = useState<PlaceResult | null>(null);
 
   const [cargoRows, setCargoRows] = useState<CargoRow[]>([{ description: "", quantity: 0 }]);
   const [passengerRows, setPassengerRows] = useState<PassengerRow[]>([{ quantity: 0 }]);
@@ -215,6 +231,7 @@ export function TripPlanForm() {
     }
     if (targetStep >= 3) {
       if (!departurePlace) return "Le lieu de départ est obligatoire.";
+      if (!destinationPlace) return "La destination est obligatoire.";
       if (!date || !time) return "La date et l'heure de départ sont obligatoires.";
       if (!returnDate || !returnTime) return "La date et l'heure de retour prévues sont obligatoires.";
       const start = slotFromLocal(date, time);
@@ -225,6 +242,15 @@ export function TripPlanForm() {
         "trajet"
       );
       if (conflict) return conflict;
+      const driver = availableDrivers.find((d) => d.userId === driverId);
+      const absence = overlappingAbsence(
+        [driver?.currentAbsence, driver?.nextAbsence].filter((a): a is NonNullable<typeof a> => !!a),
+        date,
+        returnDate
+      );
+      if (absence) {
+        return `${t("Ce chauffeur est absent sur ce créneau")} (${codeLabel(absence.type)} ${t("du")} ${absence.startDate}${absence.endDate ? ` ${t("au")} ${absence.endDate}` : ""}).`;
+      }
     }
     if (targetStep >= 4) {
       const kmErr = validateDecimalInput(kmIndex, { required: true, min: 0, label: t("Index kilométrage") });
@@ -236,10 +262,6 @@ export function TripPlanForm() {
         label: "Index carburant (L)",
       });
       if (fuelErr) return fuelErr;
-      if (missionCost.trim()) {
-        const costErr = validateDecimalInput(missionCost, { min: 0, label: t("Coût mission") });
-        if (costErr) return costErr;
-      }
     }
     return null;
   }
@@ -265,7 +287,7 @@ export function TripPlanForm() {
       setError(message);
       return;
     }
-    if (!departurePlace) return;
+    if (!departurePlace || !destinationPlace) return;
 
     setSubmitting(true);
     setError(null);
@@ -301,8 +323,9 @@ export function TripPlanForm() {
         departureKmIndex: parseDecimalInput(kmIndex) ?? undefined,
         departureFuelIndex: parseDecimalInput(fuelIndex) ?? undefined,
         missionObject: missionObject || undefined,
-        missionCost: missionCost.trim() ? parseDecimalInput(missionCost) ?? undefined : undefined,
-        missionCostCurrency,
+        destinationLocation: destinationPlace.label,
+        destinationLat: destinationPlace.lat,
+        destinationLng: destinationPlace.lng,
         details: buildDetails(),
       });
       setCreatedCode(trip.tripCode ?? null);
@@ -329,7 +352,7 @@ export function TripPlanForm() {
 
       {createdCode && (
         <div className="mb-4 rounded-lg border border-success/40 bg-success/10 p-4 text-sm">
-          Départ enregistré. Code trajet : <strong className="font-mono">{createdCode}</strong>
+          {t("Trajet planifié. Code trajet :")} <strong className="font-mono">{createdCode}</strong>
         </div>
       )}
 
@@ -360,7 +383,7 @@ export function TripPlanForm() {
                 <select
                   className="h-11 w-full rounded-lg border px-3 text-sm"
                   value={vehicleId}
-                  onChange={(e) => setVehicleId(e.target.value)}
+                  onChange={(e) => selectVehicle(e.target.value)}
                 >
                   <option value="">—</option>
                   {availableVehicles.map((v) => (
@@ -371,7 +394,7 @@ export function TripPlanForm() {
                 </select>
                 {availableVehicles.length === 0 && (
                   <p className="text-xs text-muted-foreground">
-                    {t("Aucun véhicule disponible — tous sont en maintenance.")}
+                    {t("Aucun véhicule utilisable — tous sont en maintenance, immobilisés ou retirés du parc.")}
                   </p>
                 )}
               </div>
@@ -380,18 +403,19 @@ export function TripPlanForm() {
                 <select
                   className="h-11 w-full rounded-lg border px-3 text-sm"
                   value={driverId}
-                  onChange={(e) => setDriverId(e.target.value)}
+                  onChange={(e) => selectDriver(e.target.value)}
                 >
                   <option value="">—</option>
                   {availableDrivers.map((d) => (
                     <option key={d.userId} value={d.userId}>
                       {driverLabel(d)}
+                      {d.status === "ON_LEAVE" || d.status === "SUSPENDED" ? ` (${codeLabel(d.status, "driverStatus")})` : ""}
                     </option>
                   ))}
                 </select>
                 {availableDrivers.length === 0 && (
                   <p className="text-xs text-muted-foreground">
-                    {t("Aucun chauffeur disponible — tous sont déjà engagés sur un trajet en cours.")}
+                    {t("Aucun chauffeur dans les effectifs.")}
                   </p>
                 )}
               </div>
@@ -445,6 +469,16 @@ export function TripPlanForm() {
                   required
                 />
               </div>
+              <div className="space-y-2">
+                <Label>{t("Destination *")}</Label>
+                <LocationPicker
+                  value={destinationPlace}
+                  onChange={setDestinationPlace}
+                  placeholder={t("Client, entrepôt, adresse de livraison…")}
+                  mapHeightClassName="h-[240px]"
+                  required
+                />
+              </div>
             </div>
           )}
 
@@ -480,32 +514,6 @@ export function TripPlanForm() {
                   onChange={(e) => setMissionObject(e.target.value)}
                   placeholder={t("Livraison, excursion, transport personnel…")}
                 />
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label>{t("Coût mission (optionnel)")}</Label>
-                  <NumericInput
-                    mode="decimal"
-                    placeholder={t("Ex: 85000 ou 1250,50")}
-                    value={missionCost}
-                    onValueChange={setMissionCost}
-                  />
-                  <p className="text-xs text-muted-foreground">
-                    {t("Chiffres uniquement — une virgule pour les décimales.")}
-                  </p>
-                </div>
-                <div className="space-y-2">
-                  <Label>{t("Devise")}</Label>
-                  <select
-                    className="h-11 w-full rounded-lg border px-3 text-sm"
-                    value={missionCostCurrency}
-                    onChange={(e) => setMissionCostCurrency(e.target.value)}
-                  >
-                    {CURRENCIES.map((c) => (
-                      <option key={c}>{c}</option>
-                    ))}
-                  </select>
-                </div>
               </div>
             </div>
           )}

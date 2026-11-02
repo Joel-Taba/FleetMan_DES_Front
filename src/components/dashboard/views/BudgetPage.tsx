@@ -1,8 +1,10 @@
 "use client";
 
+import { localDay } from "@/lib/dates";
+import { BudgetTrackingPanel } from "../BudgetTrackingPanel";
 import { useState, useMemo } from "react";
 import {
-  Wallet, Plus, TrendingUp, TrendingDown, AlertTriangle,
+  BarChart3, Wallet, Plus, TrendingUp, TrendingDown, AlertTriangle,
   CheckCircle2, XCircle, Clock, RefreshCw,
   Search
 } from "lucide-react";
@@ -19,14 +21,14 @@ import {
 } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { useApiQuery } from "@/hooks/use-api-query";
-import { fetchExpenseSummary } from "@/lib/api/manager";
+import { fetchExpenseSummary, MANUAL_EXPENSE_TYPES } from "@/lib/api/manager";
+import { apiUploadFile } from "@/lib/api/mock-wrapper";
+import { ExpenseActions } from "../ExpenseActions";
 import {
-  approveExpenseOfflineAware,
   createBudgetOfflineAware,
   createExpenseOfflineAware,
   deleteBudgetOfflineAware,
   recalculateBudgetOfflineAware,
-  rejectExpenseOfflineAware,
 } from "@/lib/offline/mutations/budget-mutations";
 import {
   useManagerBudgets,
@@ -40,6 +42,7 @@ import type {
 } from "@/lib/api/types/manager";
 import { parseDecimalInput, validateDecimalInput } from "@/lib/numeric-input";
 import { useLang } from "@/lib/i18n";
+import { appLocale } from "@/lib/i18n-messages";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -89,7 +92,7 @@ function statusLabel(status: string) {
 
 function fmt(n: number | null | undefined) {
   const safe = typeof n === "number" && Number.isFinite(n) ? n : 0;
-  return new Intl.NumberFormat("fr-FR").format(Math.round(safe)) + " FCFA";
+  return new Intl.NumberFormat(appLocale()).format(Math.round(safe)) + " FCFA";
 }
 
 // ── Composant BudgetCard ──────────────────────────────────────────────────────
@@ -119,11 +122,11 @@ function BudgetCard({
         <div className="flex items-start justify-between gap-2">
           <div className="flex-1 min-w-0">
             <p className="font-semibold truncate">
-              {budget.scope === "FLEET" ? t("🚐 Flotte") : t("🚗 Véhicule")} — {entityName}
+              {budget.scope === "FLEET" ? t("Enveloppe de la flotte") : t("Véhicule")} — {entityName}
               <BudgetSyncBadge entityId={budget.id} />
             </p>
             <p className="text-xs text-muted-foreground mt-0.5">
-              {new Date(budget.budgetMonth).toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}
+              {new Date(budget.budgetMonth).toLocaleDateString(undefined, { month: "long", year: "numeric" })}
             </p>
           </div>
           <Badge className={alertLevelColor(budget.alertLevel)}>
@@ -140,8 +143,8 @@ function BudgetCard({
             <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${pct}%` }} />
           </div>
           <div className="flex justify-between text-xs text-muted-foreground">
-            <span>{budget.consumptionRate.toFixed(1)}% utilisé</span>
-            <span>Reste : {fmt(budget.remaining)}</span>
+            <span>{budget.consumptionRate.toFixed(1)}% {t("utilisé")}</span>
+            <span>{t("Reste")} : {fmt(budget.remaining)}</span>
           </div>
         </div>
 
@@ -153,10 +156,14 @@ function BudgetCard({
           <Button size="sm" variant="ghost" onClick={() => onRecalc(budget.id)}>
             <RefreshCw className="h-3 w-3" />
           </Button>
-          <Button size="sm" variant="ghost" className="text-red-500 hover:text-red-700"
-            onClick={() => onDelete(budget.id)}>
-            <XCircle className="h-3 w-3" />
-          </Button>
+          {budget.scope === "VEHICLE" ? (
+            <Button size="sm" variant="ghost" className="text-red-500 hover:text-red-700"
+              onClick={() => onDelete(budget.id)}>
+              <XCircle className="h-3 w-3" />
+            </Button>
+          ) : (
+            <span className="self-center text-xs text-muted-foreground">{t("Fixée par l'administrateur")}</span>
+          )}
         </div>
       </CardContent>
     </Card>
@@ -166,17 +173,16 @@ function BudgetCard({
 // ── Dialog création budget ────────────────────────────────────────────────────
 
 function CreateBudgetDialog({
-  fleets,
   vehicles,
   onCreated,
 }: {
-  fleets: { id: string; name: string }[];
   vehicles: { id: string; licensePlate: string }[];
   onCreated: () => void;
 }) {
   const { t } = useLang();
   const [open, setOpen] = useState(false);
-  const [scope, setScope] = useState<BudgetScope>("FLEET");
+  // L'enveloppe de flotte est fixée par l'administrateur : le gestionnaire la répartit par véhicule.
+  const scope: BudgetScope = "VEHICLE";
   const [entityId, setEntityId] = useState("");
   const [amount, setAmount] = useState("");
   const [budgetMonth, setBudgetMonth] = useState(
@@ -189,7 +195,7 @@ function CreateBudgetDialog({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    if (!entityId) { setError(t("Sélectionnez une flotte ou un véhicule.")); return; }
+    if (!entityId) { setError(t("Sélectionnez un véhicule.")); return; }
     const amountErr = validateDecimalInput(amount, { required: true, min: 0, label: "Montant" });
     if (amountErr) { setError(amountErr); return; }
     setLoading(true);
@@ -206,32 +212,20 @@ function CreateBudgetDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button><Plus className="h-4 w-4 mr-1" />{t("Nouveau budget")}</Button>
+        <Button><Plus className="h-4 w-4 mr-1" />{t("Budget de véhicule")}</Button>
       </DialogTrigger>
       <DialogContent className="max-w-md">
-        <DialogHeader><DialogTitle>{t("Créer un budget mensuel")}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{t("Budget mensuel d'un véhicule")}</DialogTitle></DialogHeader>
         <form className="space-y-4" onSubmit={handleSubmit}>
+          <p className="text-xs text-muted-foreground">
+            {t("Répartissez l'enveloppe mensuelle de la flotte entre ses véhicules : le total ne peut pas la dépasser.")}
+          </p>
           <div className="space-y-2">
-            <Label>{t("Portée *")}</Label>
-            <div className="flex gap-2">
-              {(["FLEET", "VEHICLE"] as BudgetScope[]).map(s => (
-                <button key={s} type="button"
-                  className={`flex-1 rounded-md border py-2 text-sm font-medium transition-colors ${scope === s ? "bg-primary text-primary-foreground border-primary" : "bg-background hover:bg-muted"}`}
-                  onClick={() => { setScope(s); setEntityId(""); }}>
-                  {s === "FLEET" ? t("🚐 Flotte") : t("🚗 Véhicule")}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-2">
-            <Label>{scope === "FLEET" ? t("Flotte") : t("Véhicule")} *</Label>
+            <Label>{t("Véhicule")} *</Label>
             <select value={entityId} onChange={e => setEntityId(e.target.value)}
               className="w-full rounded-md border bg-background px-3 py-2 text-sm">
               <option value="">{t("-- Sélectionner --")}</option>
-              {scope === "FLEET"
-                ? fleets.map(f => <option key={f.id} value={f.id}>{f.name}</option>)
-                : vehicles.map(v => <option key={v.id} value={v.id}>{v.licensePlate}</option>)}
+              {vehicles.map(v => <option key={v.id} value={v.id}>{v.licensePlate}</option>)}
             </select>
           </div>
 
@@ -277,7 +271,8 @@ function CreateExpenseDialog({
   const { t } = useLang();
   const [open, setOpen] = useState(false);
   const [vehicleId, setVehicleId] = useState("");
-  const [expenseType, setExpenseType] = useState<ExpenseType>("OTHER");
+  const [expenseType, setExpenseType] = useState<ExpenseType>("TOLL");
+  const [receipt, setReceipt] = useState<File | null>(null);
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
   const [expenseDate, setExpenseDate] = useState(new Date().toISOString().slice(0, 16));
@@ -288,19 +283,25 @@ function CreateExpenseDialog({
     e.preventDefault();
     setError(null);
     if (!vehicleId) { setError(t("Véhicule obligatoire.")); return; }
+    if (expenseType === "OTHER" && !description.trim()) { setError(t("Décrivez la dépense (nature, lieu) pour une dépense « Autre ».")); return; }
     const amountErr = validateDecimalInput(amount, { required: true, min: 0, label: "Montant" });
     if (amountErr) { setError(amountErr); return; }
     setLoading(true);
     try {
+      // Le justificatif est téléversé d'abord ; il peut aussi être joint plus tard.
+      const uploaded = receipt ? await apiUploadFile(receipt, "expense-receipt") : null;
       await createExpenseOfflineAware({
         vehicleId,
         expenseType,
         amount: parseDecimalInput(amount)!,
         description: description || undefined,
         expenseDate: expenseDate || undefined,
+        receiptUrl: uploaded?.fileUrl,
+        receiptName: uploaded?.originalName,
+        receiptMime: uploaded?.mimeType,
       });
       setOpen(false);
-      setVehicleId(""); setAmount(""); setDescription("");
+      setVehicleId(""); setAmount(""); setDescription(""); setReceipt(null);
       onCreated();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : t("Erreur lors de la création"));
@@ -329,8 +330,8 @@ function CreateExpenseDialog({
               <Label>{t("Type *")}</Label>
               <select value={expenseType} onChange={e => setExpenseType(e.target.value as ExpenseType)}
                 className="w-full rounded-md border bg-background px-3 py-2 text-sm">
-                {(Object.keys(EXPENSE_TYPE_LABELS) as ExpenseType[]).map(t => (
-                  <option key={t} value={t}>{EXPENSE_TYPE_LABELS[t]}</option>
+                {MANUAL_EXPENSE_TYPES.map(type => (
+                  <option key={type} value={type}>{t(EXPENSE_TYPE_LABELS[type])}</option>
                 ))}
               </select>
             </div>
@@ -353,61 +354,20 @@ function CreateExpenseDialog({
               onChange={e => setDescription(e.target.value)} />
           </div>
 
+          <div className="space-y-2">
+            <Label>{t("Justificatif (photo ou PDF)")}</Label>
+            <Input type="file" accept="image/*,application/pdf" onChange={e => setReceipt(e.target.files?.[0] ?? null)} />
+            <p className="text-xs text-muted-foreground">
+              {t("Exigé pour l'approbation ; il peut être joint plus tard. Carburant, maintenance et incidents sont comptés depuis leur opération.")}
+            </p>
+          </div>
+
           {error && <p className="text-sm text-red-500">{error}</p>}
           <div className="flex justify-end gap-2">
             <Button type="button" variant="secondary" onClick={() => setOpen(false)}>{t("Annuler")}</Button>
             <Button type="submit" disabled={loading}>{loading ? t("Enregistrement…") : t("Enregistrer")}</Button>
           </div>
         </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-// ── Dialog rejet dépense ──────────────────────────────────────────────────────
-
-function RejectExpenseDialog({
-  expenseId,
-  onRejected,
-}: {
-  expenseId: string;
-  onRejected: () => void;
-}) {
-  const { t } = useLang();
-  const [open, setOpen] = useState(false);
-  const [reason, setReason] = useState("");
-  const [loading, setLoading] = useState(false);
-
-  async function handleReject() {
-    if (!reason.trim()) return;
-    setLoading(true);
-    try {
-      await rejectExpenseOfflineAware(expenseId, reason.trim());
-      setOpen(false);
-      setReason("");
-      onRejected();
-    } finally { setLoading(false); }
-  }
-
-  return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button size="sm" variant="ghost" className="text-red-500 hover:text-red-700 h-7 px-2">
-          <XCircle className="h-3.5 w-3.5" />
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="max-w-sm">
-        <DialogHeader><DialogTitle>{t("Rejeter la dépense")}</DialogTitle></DialogHeader>
-        <div className="space-y-3">
-          <Label>{t("Motif de rejet *")}</Label>
-          <Input placeholder={t("Justificatif manquant...")} value={reason}
-            onChange={e => setReason(e.target.value)} />
-          <div className="flex justify-end gap-2">
-            <Button variant="secondary" onClick={() => setOpen(false)}>{t("Annuler")}</Button>
-            <Button variant="destructive" disabled={!reason.trim() || loading}
-              onClick={handleReject}>{loading ? t("Rejet…") : t("Rejeter")}</Button>
-          </div>
-        </div>
       </DialogContent>
     </Dialog>
   );
@@ -432,13 +392,6 @@ function ExpensesTab({
   const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState<string>("ALL");
   const [filterType, setFilterType] = useState<string>("ALL");
-  const [approvingId, setApprovingId] = useState<string | null>(null);
-
-  async function handleApprove(id: string) {
-    setApprovingId(id);
-    try { await approveExpenseOfflineAware(id); onRefetch(); }
-    finally { setApprovingId(null); }
-  }
 
   const filtered = useMemo(() => {
     return expenses.filter(e => {
@@ -481,7 +434,7 @@ function ExpensesTab({
         <div className="flex items-center gap-3">
           {pendingCount > 0 && (
             <Badge className="bg-yellow-100 text-yellow-800 border-yellow-200">
-              {pendingCount} en attente
+              {pendingCount} {t("en attente")}
             </Badge>
           )}
           <CreateExpenseDialog vehicles={vehicles} onCreated={onRefetch} />
@@ -508,7 +461,7 @@ function ExpensesTab({
                 <tr key={exp.id} className="hover:bg-muted/30 transition-colors">
                   <td className="px-4 py-3">
                     <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${EXPENSE_TYPE_COLORS[exp.expenseType]}`}>
-                      {EXPENSE_TYPE_LABELS[exp.expenseType]}
+                      {t(EXPENSE_TYPE_LABELS[exp.expenseType])}
                     </span>
                   </td>
                   <td className="px-4 py-3 font-mono text-xs">
@@ -521,14 +474,24 @@ function ExpensesTab({
                     {fmt(exp.amount)}
                   </td>
                   <td className="px-4 py-3 text-muted-foreground whitespace-nowrap">
-                    {new Date(exp.expenseDate).toLocaleDateString("fr-FR")}
+                    {new Date(exp.expenseDate).toLocaleDateString(appLocale())}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-1.5">
                       {statusIcon(exp.status)}
-                      <span className="text-xs">{statusLabel(exp.status)}</span>
+                      <span className="text-xs">{t(statusLabel(exp.status))}</span>
                       <ExpenseSyncBadge entityId={exp.id} />
                     </div>
+                    {exp.overBudget && exp.status !== "REJECTED" && (
+                      <span className="mt-1 inline-block rounded bg-red-100 px-1.5 py-0.5 text-[10px] font-medium text-red-700">
+                        {t("Dépassement de budget")}
+                      </span>
+                    )}
+                    {exp.status === "REJECTED" && exp.rejectionReason && (
+                      <p className="mt-1 max-w-[12rem] truncate text-[10px] text-muted-foreground" title={exp.rejectionReason}>
+                        {exp.rejectionReason}
+                      </p>
+                    )}
                   </td>
                   <td className="px-4 py-3">
                     <span className={`text-xs ${exp.sourceType === "AUTO" ? "text-muted-foreground" : "text-blue-600"}`}>
@@ -536,17 +499,7 @@ function ExpensesTab({
                     </span>
                   </td>
                   <td className="px-4 py-3">
-                    {exp.status === "PENDING" && (
-                      <div className="flex items-center gap-1">
-                        <Button size="sm" variant="ghost"
-                          className="text-green-600 hover:text-green-800 h-7 px-2"
-                          disabled={approvingId === exp.id}
-                          onClick={() => handleApprove(exp.id)}>
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                        </Button>
-                        <RejectExpenseDialog expenseId={exp.id} onRejected={onRefetch} />
-                      </div>
-                    )}
+                    <ExpenseActions expense={exp} onChanged={onRefetch} />
                   </td>
                 </tr>
               ))}
@@ -599,19 +552,23 @@ export function BudgetPage() {
     reBudgets();
   }
 
-  const totalBudget = (budgets ?? []).reduce((s, b) => s + b.amount, 0);
-  const totalConsumed = (budgets ?? []).reduce((s, b) => s + b.consumed, 0);
-  const exceeded = (budgets ?? []).filter(b => b.exceeded).length;
+  // Mois en cours, enveloppes de flotte seules : les budgets de véhicules en sont une répartition,
+  // les additionner comptait deux fois le même argent.
+  const thisMonth = localDay().slice(0, 7);
+  const monthBudgets = (budgets ?? []).filter(b => b.budgetMonth.slice(0, 7) === thisMonth);
+  const envelopes = monthBudgets.filter(b => b.scope === "FLEET");
+  const totalBudget = envelopes.reduce((s, b) => s + b.amount, 0);
+  const totalConsumed = envelopes.reduce((s, b) => s + b.consumed, 0);
+  const exceeded = monthBudgets.filter(b => b.exceeded).length;
   const pendingExpenses = (expenses ?? []).filter(e => e.status === "PENDING").length;
 
   return (
     <div className="space-y-6">
       <PageHeader
         title={t("Dépenses & Budget")}
-        description={t("Pilotez vos budgets mensuels et validez les dépenses de vos flottes.")}>
+        description={t("Suivez l'enveloppe de vos flottes, répartissez-la par véhicule et validez les dépenses de vos chauffeurs.")}>
         <div className="flex gap-2">
           <CreateBudgetDialog
-            fleets={(fleets ?? []).map(f => ({ id: f.id, name: f.name }))}
             vehicles={vehicleList}
             onCreated={reBudgets}
           />
@@ -625,7 +582,7 @@ export function BudgetPage() {
             <div className="flex items-center gap-3">
               <div className="rounded-lg bg-blue-100 p-2.5"><Wallet className="h-5 w-5 text-blue-600" /></div>
               <div>
-                <p className="text-xs text-muted-foreground">{t("Budget total")}</p>
+                <p className="text-xs text-muted-foreground">{t("Enveloppes du mois")}</p>
                 <p className="font-bold text-lg leading-tight">{fmt(totalBudget)}</p>
               </div>
             </div>
@@ -671,7 +628,7 @@ export function BudgetPage() {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-base flex items-center gap-2">
-              <TrendingUp className="h-4 w-4" /> Répartition des dépenses approuvées
+              <TrendingUp className="h-4 w-4" /> {t("Répartition des dépenses approuvées")}
             </CardTitle>
           </CardHeader>
           <CardContent>
@@ -686,7 +643,7 @@ export function BudgetPage() {
               ] as [ExpenseType, number][]).map(([type, val]) => (
                 <div key={type} className="text-center">
                   <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${EXPENSE_TYPE_COLORS[type]}`}>
-                    {EXPENSE_TYPE_LABELS[type]}
+                    {t(EXPENSE_TYPE_LABELS[type])}
                   </span>
                   <p className="mt-1 text-sm font-semibold">{fmt(val)}</p>
                 </div>
@@ -702,20 +659,27 @@ export function BudgetPage() {
 
       {/* Onglets Budgets / Dépenses */}
       <Tabs defaultValue="budgets">
-        <TabsList>
+        <TabsList className="h-auto flex-wrap">
+          <TabsTrigger value="tracking" className="flex items-center gap-1.5">
+            <BarChart3 className="h-4 w-4" /> {t("Suivi")}
+          </TabsTrigger>
           <TabsTrigger value="budgets" className="flex items-center gap-1.5">
-            <Wallet className="h-4 w-4" /> Budgets
+            <Wallet className="h-4 w-4" /> {t("Budgets")}
             {(budgets ?? []).length > 0 && (
               <span className="ml-1 rounded-full bg-muted px-1.5 text-xs">{(budgets ?? []).length}</span>
             )}
           </TabsTrigger>
           <TabsTrigger value="expenses" className="flex items-center gap-1.5">
-            <TrendingDown className="h-4 w-4" /> Dépenses
+            <TrendingDown className="h-4 w-4" /> {t("Dépenses")}
             {pendingExpenses > 0 && (
               <span className="ml-1 rounded-full bg-yellow-200 text-yellow-800 px-1.5 text-xs">{pendingExpenses}</span>
             )}
           </TabsTrigger>
         </TabsList>
+
+        <TabsContent value="tracking" className="mt-4">
+          <BudgetTrackingPanel />
+        </TabsContent>
 
         <TabsContent value="budgets" className="mt-4">
           <DataGate loading={bLoading} error={bError} empty={(budgets ?? []).length === 0}>
