@@ -54,7 +54,7 @@ function FieldRow({ label, value }: { label: string; value?: string | null }) {
   return (
     <div className="grid grid-cols-[9rem_1fr] gap-2 border-b py-2 text-sm last:border-0">
       <dt className="font-medium text-muted-foreground">{label}</dt>
-      <dd className="break-words">{value?.trim() ? value : "—"}</dd>
+      <dd className="break-words">{value?.trim() ? value : "-"}</dd>
     </div>
   );
 }
@@ -72,7 +72,7 @@ export function KycVerificationDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+      <DialogContent className="max-h-[90vh] sm:max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-primary" />

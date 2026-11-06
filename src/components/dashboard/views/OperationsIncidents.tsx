@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { ChevronRight, Plus } from "lucide-react";
+import { Camera, ChevronRight, HelpCircle, Lock, MapPin, MessageSquare, Plus } from "lucide-react";
 import { PageHeader } from "../PageHeader";
 import { DataGate } from "../DataGate";
 import { LicensePlate } from "../LicensePlate";
@@ -26,6 +26,10 @@ import { driverLabel, formatDateTime } from "@/lib/api/mappers/manager";
 import { cn } from "@/lib/utils";
 import { useLang } from "@/lib/i18n";
 import { codeLabel } from "@/lib/labels";
+import { INCIDENT_STATUS_LABEL, incidentCoords, sortIncidents } from "@/lib/incidents";
+import { useFleetScope } from "@/lib/fleets/scope";
+import { FleetScopeNotice } from "../FleetScopeSwitcher";
+import { FleetTag } from "../FleetTag";
 
 const severityVariant: Record<string, "muted" | "warning" | "destructive"> = {
   LOW: "muted",
@@ -40,6 +44,7 @@ export function OperationsIncidents() {
   const { data: incidents, loading, error, refetch } = useManagerIncidents();
   const { data: vehicles } = useManagerVehicles();
   const { data: drivers } = useManagerDrivers();
+  const { fleetId: scopeFleet } = useFleetScope();
   const { data: manager } = useApiQuery(fetchManagerProfile, []);
 
   const reporters = useMemo(() => {
@@ -53,6 +58,7 @@ export function OperationsIncidents() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [vehicleId, setVehicleId] = useState("");
+  const [driverId, setDriverId] = useState("");
   const [reportedBy, setReportedBy] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -65,9 +71,10 @@ export function OperationsIncidents() {
     setSubmitting(true);
     setFormError(null);
     try {
-      await createIncidentOfflineAware({ ...values, vehicleId, reportedBy });
+      await createIncidentOfflineAware({ ...values, vehicleId, driverId: driverId || undefined, reportedBy });
       setDialogOpen(false);
       setVehicleId("");
+      setDriverId("");
       setReportedBy("");
       refetch();
     } catch (err) {
@@ -77,7 +84,19 @@ export function OperationsIncidents() {
     }
   }
 
-  const rows = (incidents ?? []).filter((i) => showAll || i.isOpen);
+  // Les plus récemment déclarés en tête (une déclaration du chauffeur apparaît en haut de la liste).
+  const vehicleFleet = new Map((vehicles ?? []).map((v) => [v.id, v.fleetId] as const));
+  const rows = sortIncidents(
+    (incidents ?? []).filter((i) => (showAll || i.isOpen) && (!scopeFleet || (i.fleetId ?? vehicleFleet.get(i.vehicleId)) === scopeFleet))
+  );
+
+  function pickVehicle(id: string) {
+    setVehicleId(id);
+    // Chauffeur concerné par défaut : celui qui conduit ou à qui le véhicule est confié.
+    const v = (vehicles ?? []).find((x) => x.id === id);
+    const regular = (drivers ?? []).find((d) => d.assignedVehicleId === id);
+    setDriverId(v?.currentDriverId ?? regular?.userId ?? "");
+  }
 
   return (
     <div>
@@ -86,18 +105,29 @@ export function OperationsIncidents() {
           <DialogTrigger asChild>
             <Button><Plus className="h-4 w-4" /> {t("Déclarer un incident")}</Button>
           </DialogTrigger>
-          <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
+          <DialogContent className="max-h-[90vh] sm:max-w-2xl overflow-y-auto">
             <DialogHeader><DialogTitle>{t("Déclarer un incident")}</DialogTitle></DialogHeader>
             <IncidentDeclareForm onSubmit={(v) => void handleCreate(v)} submitting={submitting} error={formError} submitLabel={t("Déclarer")} showEstimate>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label htmlFor="inc-vehicle">{t("Véhicule *")}</Label>
-                  <select id="inc-vehicle" required className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm" value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}>
+                  <select id="inc-vehicle" required className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm" value={vehicleId} onChange={(e) => pickVehicle(e.target.value)}>
                     <option value="">{t("Sélectionner un véhicule")}</option>
                     {(vehicles ?? []).filter((v) => v.status !== "RETIRED").map((v) => (
-                      <option key={v.id} value={v.id}>{v.licensePlate} — {v.brand} {v.model}</option>
+                      <option key={v.id} value={v.id}>{v.licensePlate} · {v.brand} {v.model}</option>
                     ))}
                   </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="inc-driver">{t("Chauffeur concerné")}</Label>
+                  <select id="inc-driver" className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm" value={driverId} onChange={(e) => setDriverId(e.target.value)}>
+                    <option value="">{t("Aucun (ou celui du trajet en cours)")}</option>
+                    {/* Seuls les chauffeurs de la flotte du véhicule : chaque flotte garde son personnel. */}
+                    {(drivers ?? [])
+                      .filter((d) => !vehicleId || d.fleetId === (vehicles ?? []).find((v) => v.id === vehicleId)?.fleetId)
+                      .map((d) => <option key={d.userId} value={d.userId}>{driverLabel(d)}</option>)}
+                  </select>
+                  <p className="text-xs text-muted-foreground">{t("Il est notifié et suit le dossier depuis son application.")}</p>
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="inc-reporter">{t("Signalé par")}</Label>
@@ -111,6 +141,7 @@ export function OperationsIncidents() {
           </DialogContent>
         </Dialog>
       </PageHeader>
+      <FleetScopeNotice />
 
       <label className="mb-4 flex items-center gap-2 text-sm">
         <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} />
@@ -127,21 +158,46 @@ export function OperationsIncidents() {
                 <th className="px-4 py-3 text-left align-middle">{t("Chauffeur")}</th>
                 <th className="px-4 py-3 text-left align-middle">{t("Type")}</th>
                 <th className="px-4 py-3 text-left align-middle">{t("Sévérité")}</th>
-                <th className="px-4 py-3 text-left align-middle">{t("Description")}</th>
+                <th className="px-4 py-3 text-left align-middle">{t("Lieu et pièces")}</th>
                 <th className="px-4 py-3 text-left align-middle">{t("Statut")}</th>
                 <th className="px-4 py-3 text-right align-middle">{t("Actions")}</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((inc) => (
-                <tr key={inc.id} className={cn("border-t", inc.isCritical && "bg-destructive/5")}>
+                <tr key={inc.id} className={cn("border-t", inc.isCritical && inc.isOpen && "bg-destructive/5")}>
                   <td className="px-4 py-3 align-middle whitespace-nowrap">{formatDateTime(inc.incidentDateTime)}</td>
-                  <td className="px-4 py-3 align-middle"><LicensePlate plate={inc.vehicleRegistration ?? "—"} /></td>
-                  <td className="px-4 py-3 align-middle">{inc.driverFullName ?? "—"}</td>
+                  <td className="px-4 py-3 align-middle">
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      <LicensePlate plate={inc.vehicleRegistration ?? "-"} />
+                      <FleetTag fleetId={inc.fleetId ?? vehicleFleet.get(inc.vehicleId)} />
+                      {inc.vehicleImmobilized ? <Lock className="h-3.5 w-3.5 text-destructive" aria-label={t("Véhicule immobilisé")} /> : null}
+                    </span>
+                    {inc.vehicleDrivable === false ? <span className="mt-1 block text-xs font-medium text-destructive">{t("Non roulant")}</span> : null}
+                    {inc.tripInterrupted ? <span className="mt-1 block text-xs text-warning">{t("Mission interrompue")}{inc.tripCode ? ` · ${inc.tripCode}` : ""}</span> : null}
+                  </td>
+                  <td className="px-4 py-3 align-middle">{inc.driverFullName ?? "-"}</td>
                   <td className="px-4 py-3 align-middle"><Badge variant="outline">{codeLabel(inc.type)}</Badge></td>
                   <td className="px-4 py-3 align-middle"><Badge variant={severityVariant[inc.severity] ?? "muted"}>{codeLabel(inc.severity)}</Badge></td>
-                  <td className="max-w-xs truncate px-4 py-3 align-middle">{inc.description ?? "—"}</td>
-                  <td className="px-4 py-3 align-middle"><Badge>{codeLabel(inc.status)}</Badge><IncidentSyncBadge entityId={inc.id} /></td>
+                  <td className="max-w-xs px-4 py-3 align-middle">
+                    <span className="block truncate">{inc.description ?? "-"}</span>
+                    <span className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                      {inc.locationLabel || incidentCoords(inc) ? (
+                        <span className="inline-flex items-center gap-0.5"><MapPin className="h-3 w-3" aria-hidden="true" />{inc.locationLabel ?? incidentCoords(inc)}</span>
+                      ) : null}
+                      {inc.photoCount ? <span className="inline-flex items-center gap-0.5"><Camera className="h-3 w-3" aria-hidden="true" />{inc.photoCount}</span> : null}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 align-middle">
+                    <span className="inline-flex flex-wrap items-center gap-1.5">
+                      <Badge variant={inc.status === "REPORTED" ? "warning" : undefined}>{t(INCIDENT_STATUS_LABEL[inc.status] ?? inc.status)}</Badge>
+                      {inc.isOpen && inc.infoRequestPending ? <HelpCircle className="h-4 w-4 text-warning" aria-label={t("En attente de la réponse du chauffeur")} /> : null}
+                      {inc.isOpen && (inc.lastEventType === "INFO_PROVIDED" || inc.lastEventType === "DRIVER_COMMENT") ? (
+                        <MessageSquare className="h-4 w-4 text-primary" aria-label={t("Message du chauffeur")} />
+                      ) : null}
+                    </span>
+                    <IncidentSyncBadge entityId={inc.id} />
+                  </td>
                   <td className="px-4 py-3 align-middle text-right">
                     <Button size="sm" variant="ghost" className="gap-1" asChild>
                       <Link href={`/dashboard/manager/operations/incidents/${inc.id}`}>

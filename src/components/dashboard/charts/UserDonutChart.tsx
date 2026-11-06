@@ -9,6 +9,12 @@ type Props = {
   data: { name: string; value: number; color: string }[];
 };
 
+const SERIES_LABELS: Record<string, string> = {
+  Admin: "Administrateurs",
+  Manager: "Gestionnaires",
+  Driver: "Conducteurs",
+};
+
 export function UserDonutChart({ data }: Props) {
   const { t } = useLang();
   return (
@@ -22,7 +28,7 @@ export function UserDonutChart({ data }: Props) {
           <ResponsiveContainer width="100%" height="100%">
             <PieChart>
               <Pie
-                data={data}
+                data={data.map((d) => ({ ...d, name: SERIES_LABELS[d.name] ? t(SERIES_LABELS[d.name]) : d.name }))}
                 cx="50%"
                 cy="50%"
                 innerRadius={60}

@@ -14,7 +14,7 @@ import { LicensePlate } from "../LicensePlate";
 import { DocumentDossier } from "../DocumentDossier";
 import { useApiQuery } from "@/hooks/use-api-query";
 import { fetchVehicleTypes, retireVehicle } from "@/lib/api/manager";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { validateVehicleSpecs } from "@/lib/offline/validators/vehicle";
 import { useRouter } from "next/navigation";
@@ -333,7 +333,7 @@ export function VehicleEdit({ id }: { id: string }) {
                   <div className="space-y-2">
                     <Label>{t("Compteur")}</Label>
                     <p className="flex h-11 items-center text-sm text-muted-foreground">
-                      {vehicle.operationalParameters?.odometerReading != null ? `${vehicleMileage(vehicle).toLocaleString()} km` : "—"}
+                      {vehicle.operationalParameters?.odometerReading != null ? `${vehicleMileage(vehicle).toLocaleString()} km` : "-"}
                       <span className="ml-2 text-xs">({t("mis à jour par les trajets")})</span>
                     </p>
                   </div>
@@ -396,7 +396,7 @@ export function VehicleEdit({ id }: { id: string }) {
       </DataGate>
 
       <Dialog open={immobilizeOpen} onOpenChange={setImmobilizeOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>{t("Immobiliser le véhicule")}</DialogTitle></DialogHeader>
           <div className="space-y-2">
             <Label>{t("Motif")}</Label>
@@ -406,17 +406,17 @@ export function VehicleEdit({ id }: { id: string }) {
               onChange={(e) => setImmobilizeReason(e.target.value)}
             />
           </div>
-          <div className="mt-4 flex justify-end gap-2">
+          <DialogFooter>
             <Button variant="secondary" onClick={() => setImmobilizeOpen(false)}>{t("Annuler")}</Button>
             <Button disabled={statusBusy || !immobilizeReason.trim()} onClick={() => void changeStatus("IMMOBILIZED", immobilizeReason.trim())}>
               {t("Immobiliser")}
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
       <Dialog open={retireOpen} onOpenChange={setRetireOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>{t("Retirer du parc")}</DialogTitle></DialogHeader>
           <p className="text-sm text-muted-foreground">
             {t("Le véhicule ne pourra plus être engagé ni modifié. Ses trajets, dépenses et documents restent consultables, et sa place dans votre abonnement est libérée.")}
@@ -445,7 +445,7 @@ export function VehicleEdit({ id }: { id: string }) {
               <Textarea value={retire.reason} onChange={(e) => setRetire((r) => ({ ...r, reason: e.target.value }))} />
             </div>
           </div>
-          <div className="mt-4 flex justify-end gap-2">
+          <DialogFooter>
             <Button variant="secondary" onClick={() => setRetireOpen(false)}>{t("Annuler")}</Button>
             <Button
               variant="destructive"
@@ -454,7 +454,7 @@ export function VehicleEdit({ id }: { id: string }) {
             >
               {t("Confirmer le retrait")}
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

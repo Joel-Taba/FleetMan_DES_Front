@@ -3,12 +3,13 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import {
-  AlertTriangle, ArrowLeft, Ban, Camera, CheckCircle2, Circle, ExternalLink, FileText, Loader2, Lock, LockOpen, Plus, Wrench,
+  AlertTriangle, ArrowLeft, Ban, Camera, CheckCircle2, Circle, ExternalLink, FileText, HelpCircle, Loader2, Lock, LockOpen, MapPin, MessageSquare,
+  Plus, RefreshCw, Send, Wrench,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { DataGate } from "../DataGate";
@@ -18,6 +19,7 @@ import {
   addIncidentAttachment,
   addIncidentCost,
   approveExpense,
+  commentIncident,
   createIncidentRepairOrder,
   fetchIncidentCase,
   rejectExpense,
@@ -33,18 +35,9 @@ import { openSecureFile, useSecureFile } from "@/lib/files/secure-file";
 import { useLang } from "@/lib/i18n";
 import { codeLabel } from "@/lib/labels";
 import { cn } from "@/lib/utils";
+import { INCIDENT_STATUS_LABEL, INCIDENT_STEPS as STEPS, incidentCoords, incidentEventTitle, isIncidentMessage, mapsHref } from "@/lib/incidents";
 
-const STEPS = ["REPORTED", "ACKNOWLEDGED", "UNDER_INVESTIGATION", "RESOLVED", "CLOSED"];
-const money = (v: number | null | undefined) => (v == null ? "—" : `${Number(v).toLocaleString()} XAF`);
-const EVENT_LABEL: Record<string, string> = {
-  DECLARED: "Incident déclaré",
-  UPDATED: "Dossier mis à jour",
-  ATTACHMENT_ADDED: "Pièce ajoutée",
-  COST_ADDED: "Coût ajouté",
-  IMMOBILIZED: "Véhicule immobilisé",
-  RELEASED: "Véhicule libéré",
-  REPAIR_ORDER: "Ordre de réparation ouvert",
-};
+const money = (v: number | null | undefined) => (v == null ? "-" : `${Number(v).toLocaleString()} XAF`);
 const NATURES = ["REPAIR", "TOWING", "THIRD_PARTY", "FINE", "OTHER"];
 const INSURANCE = ["NONE", "DECLARED", "IN_PROGRESS", "ACCEPTED", "REFUSED"];
 const RESPONSIBILITY = ["DRIVER", "THIRD_PARTY", "NONE"];
@@ -59,7 +52,7 @@ function Fact({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="text-sm font-medium">{value || "—"}</p>
+      <p className="text-sm font-medium">{value || "-"}</p>
     </div>
   );
 }
@@ -84,10 +77,14 @@ function AttachmentThumb({ url, mime, name }: { url: string; mime: string | null
   );
 }
 
-/** Dossier d'un incident. Le gestionnaire l'instruit ; le chauffeur le suit et y ajoute des pièces. */
+/**
+ * Dossier d'un incident. Le gestionnaire l'instruit et échange avec le chauffeur (message, demande
+ * d'information) ; l'administrateur le suit en lecture (canManage=false).
+ */
 export function IncidentDetail({ id, canManage, backHref }: { id: string; canManage: boolean; backHref: string }) {
   const { t } = useLang();
-  const { data: loaded, loading, error } = useApiQuery(() => fetchIncidentCase(id), [id]);
+  const { data: loaded, loading, error, refetch } = useApiQuery(() => fetchIncidentCase(id), [id]);
+  const [message, setMessage] = useState("");
   const [view, setView] = useState<IncidentCase | null>(null);
   const [form, setForm] = useState<Record<string, string>>({});
   const [actionError, setActionError] = useState<string | null>(null);
@@ -103,6 +100,24 @@ export function IncidentDetail({ id, canManage, backHref }: { id: string; canMan
     if (loaded) adopt(loaded);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded]);
+
+  // Les réponses et pièces du chauffeur arrivent sans recharger la page.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refetch();
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [refetch]);
+
+  async function send(requestInfo: boolean) {
+    const text = message.trim();
+    if (!text) {
+      setActionError(t("Écrivez votre message."));
+      return;
+    }
+    const ok = await act(() => commentIncident(id, text, requestInfo));
+    if (ok) setMessage("");
+  }
 
   function adopt(next: IncidentCase) {
     setView(next);
@@ -251,8 +266,13 @@ export function IncidentDetail({ id, canManage, backHref }: { id: string; canMan
                     <p className="mt-1 max-w-2xl text-sm">{inc.description}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <LicensePlate plate={inc.vehicleRegistration ?? "—"} />
+                    <LicensePlate plate={inc.vehicleRegistration ?? "-"} />
                     <Badge variant={inc.isCritical ? "destructive" : "muted"}>{codeLabel(inc.severity)}</Badge>
+                    <Badge variant="outline">{t(INCIDENT_STATUS_LABEL[status] ?? status)}</Badge>
+                    {!view.vehicleDrivable && <Badge variant="warning">{t("Non roulant")}</Badge>}
+                    <Button size="icon" variant="ghost" className="h-8 w-8" aria-label={t("Actualiser")} onClick={() => void refetch()}>
+                      <RefreshCw className="h-4 w-4" />
+                    </Button>
                     {view.vehicleImmobilized && (
                       <Badge variant="destructive" className="gap-1"><Lock className="h-3 w-3" aria-hidden="true" /> {t("Véhicule immobilisé")}</Badge>
                     )}
@@ -270,7 +290,7 @@ export function IncidentDetail({ id, canManage, backHref }: { id: string; canMan
                         {i <= stepIndex
                           ? <CheckCircle2 className="h-4 w-4 text-primary" aria-hidden="true" />
                           : <Circle className="h-4 w-4" aria-hidden="true" />}
-                        {codeLabel(s)}
+                        {t(INCIDENT_STATUS_LABEL[s] ?? s)}
                       </li>
                     ))}
                   </ol>
@@ -356,6 +376,13 @@ export function IncidentDetail({ id, canManage, backHref }: { id: string; canMan
                   </div>
                 )}
 
+                {view.pendingInfoRequest != null && !frozen && (
+                  <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm">
+                    <HelpCircle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+                    <span>{t("En attente de la réponse du chauffeur")}{view.pendingInfoRequest ? ` : ${view.pendingInfoRequest}` : ""}</span>
+                  </div>
+                )}
+
                 {canManage && status === "RESOLVED" && view.closureGaps.length > 0 && (
                   <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm">
                     <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
@@ -371,6 +398,14 @@ export function IncidentDetail({ id, canManage, backHref }: { id: string; canMan
                   <CardHeader className="pb-2"><CardTitle className="text-base">{t("Faits")}</CardTitle></CardHeader>
                   <CardContent className="grid gap-4 sm:grid-cols-3">
                     <Fact label={t("Lieu")} value={d.locationLabel} />
+                    <Fact
+                      label={t("Coordonnées GPS")}
+                      value={incidentCoords(inc) ? (
+                        <a href={mapsHref(inc) ?? "#"} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 text-primary hover:underline">
+                          <MapPin className="h-3.5 w-3.5" aria-hidden="true" /> {incidentCoords(inc)}
+                        </a>
+                      ) : null}
+                    />
                     <Fact label={t("Chauffeur")} value={inc.driverFullName} />
                     <Fact label={t("Déclaré par")} value={view.reportedByName ?? inc.reportedBy} />
                     <Fact label={t("Responsable du dossier")} value={view.handlerName} />
@@ -517,17 +552,50 @@ export function IncidentDetail({ id, canManage, backHref }: { id: string; canMan
                   </CardContent>
                 </Card>
 
+                {canManage && !frozen && (
+                  <Card>
+                    <CardHeader className="pb-2">
+                      <CardTitle className="flex items-center gap-2 text-base"><MessageSquare className="h-4 w-4" aria-hidden="true" /> {t("Échanger avec le chauffeur")}</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-3">
+                      <textarea
+                        aria-label={t("Votre message")}
+                        rows={3}
+                        className="w-full rounded-lg border border-input bg-background px-3 py-2 text-sm"
+                        placeholder={t("Message ou question au chauffeur…")}
+                        value={message}
+                        onChange={(e) => setMessage(e.target.value)}
+                      />
+                      <div className="flex flex-wrap gap-2">
+                        <Button size="sm" className="gap-1" disabled={busy || !message.trim()} onClick={() => void send(false)}>
+                          <Send className="h-4 w-4" aria-hidden="true" /> {t("Envoyer")}
+                        </Button>
+                        <Button size="sm" variant="outline" className="gap-1" disabled={busy || !message.trim()} onClick={() => void send(true)}>
+                          <HelpCircle className="h-4 w-4" aria-hidden="true" /> {t("Demander une information")}
+                        </Button>
+                      </div>
+                      <p className="text-xs text-muted-foreground">{t("Le chauffeur est notifié et répond depuis son application.")}</p>
+                    </CardContent>
+                  </Card>
+                )}
+
                 <Card>
                   <CardHeader className="pb-2"><CardTitle className="text-base">{t("Historique")}</CardTitle></CardHeader>
                   <CardContent>
                     <ol className="space-y-3 border-l pl-4 text-sm">
                       {view.timeline.map((e, i) => (
                         <li key={`${e.at}-${i}`}>
-                          <p className="font-medium">{e.toStatus && e.type === "STATUS_CHANGED" ? codeLabel(e.toStatus) : t(EVENT_LABEL[e.type] ?? e.type)}</p>
+                          <p className={cn("font-medium", e.type === "INFO_REQUESTED" && "text-warning")}>{t(incidentEventTitle(e))}</p>
                           <p className="text-xs text-muted-foreground">
                             {formatDateTime(e.at)}{e.actor ? ` · ${e.actor}` : ""}
                           </p>
-                          {e.note ? <p className="text-xs text-muted-foreground">{e.note}</p> : null}
+                          {e.note ? (
+                            isIncidentMessage(e) ? (
+                              <p className={cn("mt-1 rounded-lg px-3 py-2 text-sm", e.byDriver ? "bg-primary/10" : "bg-muted")}>{e.note}</p>
+                            ) : (
+                              <p className="text-xs text-muted-foreground">{e.note}</p>
+                            )
+                          ) : null}
                         </li>
                       ))}
                     </ol>
@@ -537,7 +605,7 @@ export function IncidentDetail({ id, canManage, backHref }: { id: string; canMan
             </div>
 
             <Dialog open={closeOpen} onOpenChange={setCloseOpen}>
-              <DialogContent className="max-w-lg">
+              <DialogContent className="sm:max-w-lg">
                 <DialogHeader><DialogTitle>{t("Clôturer le dossier")}</DialogTitle></DialogHeader>
                 <form className="space-y-4" onSubmit={(e) => void submitClose(e)}>
                   {field("rootCause", t("Cause de l'incident *"))}
@@ -557,16 +625,16 @@ export function IncidentDetail({ id, canManage, backHref }: { id: string; canMan
                     <p className="text-xs text-muted-foreground">{t("Seule une responsabilité du chauffeur pèse sur son score.")}</p>
                   </div>
                   {actionError ? <p className="text-sm text-destructive" role="alert">{actionError}</p> : null}
-                  <div className="flex justify-end gap-2">
+                  <DialogFooter>
                     <Button type="button" variant="secondary" onClick={() => setCloseOpen(false)}>{t("Annuler")}</Button>
                     <Button type="submit" disabled={busy}>{t("Clôturer")}</Button>
-                  </div>
+                  </DialogFooter>
                 </form>
               </DialogContent>
             </Dialog>
 
             <Dialog open={costOpen} onOpenChange={setCostOpen}>
-              <DialogContent className="max-w-md">
+              <DialogContent className="sm:max-w-md">
                 <DialogHeader><DialogTitle>{t("Ajouter un coût réel")}</DialogTitle></DialogHeader>
                 <form className="space-y-4" onSubmit={(e) => void submitCost(e)}>
                   <div className="space-y-1">
@@ -589,10 +657,10 @@ export function IncidentDetail({ id, canManage, backHref }: { id: string; canMan
                   </div>
                   <p className="text-xs text-muted-foreground">{t("Le coût passe en dépense à approuver ; le budget n'est touché qu'à l'approbation.")}</p>
                   {actionError ? <p className="text-sm text-destructive" role="alert">{actionError}</p> : null}
-                  <div className="flex justify-end gap-2">
+                  <DialogFooter>
                     <Button type="button" variant="secondary" onClick={() => setCostOpen(false)}>{t("Annuler")}</Button>
                     <Button type="submit" disabled={busy}>{t("Ajouter")}</Button>
-                  </div>
+                  </DialogFooter>
                 </form>
               </DialogContent>
             </Dialog>

@@ -19,7 +19,7 @@ import { BudgetTrendChart } from "./charts/BudgetTrendChart";
 import { BudgetLedgerDialog } from "./BudgetLedgerDialog";
 import { DataGate } from "./DataGate";
 
-const money = (v: number | null | undefined) => (v == null ? "—" : `${Number(v).toLocaleString()} XAF`);
+const money = (v: number | null | undefined) => (v == null ? "-" : `${Number(v).toLocaleString()} XAF`);
 /** Sous 7 jours écoulés, le rythme du mois ne dit encore rien de sa fin. */
 const MIN_DAYS_FOR_PROJECTION = 7;
 
@@ -31,7 +31,7 @@ function levelVariant(level: string | null): "success" | "warning" | "destructiv
 
 /** Barre de consommation : la couleur dit l'état, le taux écrit à côté évite de s'y fier seul. */
 function RateBar({ usage }: { usage: BudgetUsage }) {
-  if (usage.rate == null) return <span className="text-xs text-muted-foreground">—</span>;
+  if (usage.rate == null) return <span className="text-xs text-muted-foreground">-</span>;
   const tone = usage.rate >= 100 ? "bg-destructive" : usage.rate >= 80 ? "bg-warning" : "bg-primary";
   return (
     <span className="flex items-center gap-2">
@@ -97,7 +97,7 @@ export function BudgetTrackingPanel() {
               : t("Estimation fragile en début de mois"),
           alert: projectedOver,
         },
-        { label: t("Coût au kilomètre"), value: data.costPerKm != null ? `${data.costPerKm.toLocaleString()} XAF` : "—", hint: `${Number(data.km).toLocaleString()} km` },
+        { label: t("Coût au kilomètre"), value: data.costPerKm != null ? `${data.costPerKm.toLocaleString()} XAF` : "-", hint: `${Number(data.km).toLocaleString()} km` },
       ]
     : [];
 
@@ -156,7 +156,7 @@ export function BudgetTrackingPanel() {
                               {f.name}
                             </button>
                             <span className="ml-5 block text-xs text-muted-foreground">
-                              {f.managerName ?? "—"}
+                              {f.managerName ?? "-"}
                               {f.unallocated != null ? ` · ${money(f.unallocated)} ${t("non réparti")}` : ""}
                             </span>
                           </td>
@@ -168,7 +168,7 @@ export function BudgetTrackingPanel() {
                             <RateBar usage={f.usage} />
                             {f.alertLevel && f.alertLevel !== "NORMAL" ? <Badge variant={levelVariant(f.alertLevel)} className="mt-1 text-[10px]">{codeLabel(f.alertLevel)}</Badge> : null}
                           </td>
-                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">{f.costPerKm != null ? f.costPerKm.toLocaleString() : "—"}</td>
+                          <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">{f.costPerKm != null ? f.costPerKm.toLocaleString() : "-"}</td>
                           <td className="px-4 py-2 text-right">
                             {f.budgetId && (
                               <Button size="sm" variant="ghost" className="gap-1" onClick={() => setLedgerId(f.budgetId)}>
@@ -180,7 +180,7 @@ export function BudgetTrackingPanel() {
                         {open[f.fleetId] && f.vehicles.map((v) => (
                           <tr key={v.vehicleId} className="border-t">
                             <td className="py-2 pl-10 pr-4">
-                              <span className="font-mono text-xs font-medium">{v.plate ?? "—"}</span>
+                              <span className="font-mono text-xs font-medium">{v.plate ?? "-"}</span>
                               <span className="block text-xs text-muted-foreground">{expensesLabel(v.expenseCount)} · {Number(v.km).toLocaleString()} km</span>
                             </td>
                             <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">{money(v.usage.budget)}</td>
@@ -188,7 +188,7 @@ export function BudgetTrackingPanel() {
                             <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">{money(v.usage.pending)}</td>
                             <td className={cn("whitespace-nowrap px-4 py-2 text-right tabular-nums", (v.usage.remaining ?? 0) < 0 && "font-medium text-destructive")}>{money(v.usage.remaining)}</td>
                             <td className="px-4 py-2"><RateBar usage={v.usage} /></td>
-                            <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">{v.costPerKm != null ? v.costPerKm.toLocaleString() : "—"}</td>
+                            <td className="whitespace-nowrap px-4 py-2 text-right tabular-nums">{v.costPerKm != null ? v.costPerKm.toLocaleString() : "-"}</td>
                             <td className="px-4 py-2 text-right">
                               {v.budgetId && (
                                 <Button size="sm" variant="ghost" className="gap-1" onClick={() => setLedgerId(v.budgetId)}>
@@ -256,9 +256,9 @@ export function BudgetTrackingPanel() {
                       <tr key={x.id} className="border-t">
                         <td className="whitespace-nowrap px-4 py-2 text-muted-foreground">{x.date.slice(0, 10)}</td>
                         <td className="px-4 py-2">{codeLabel(x.type)}</td>
-                        <td className="px-4 py-2 font-mono text-xs">{x.plate ?? "—"}</td>
-                        <td className="px-4 py-2">{x.driverName ?? "—"}</td>
-                        <td className="max-w-xs truncate px-4 py-2 text-muted-foreground">{x.description ?? "—"}</td>
+                        <td className="px-4 py-2 font-mono text-xs">{x.plate ?? "-"}</td>
+                        <td className="px-4 py-2">{x.driverName ?? "-"}</td>
+                        <td className="max-w-xs truncate px-4 py-2 text-muted-foreground">{x.description ?? "-"}</td>
                         <td className="whitespace-nowrap px-4 py-2 text-right font-medium tabular-nums">{money(x.amount)}</td>
                       </tr>
                     ))}

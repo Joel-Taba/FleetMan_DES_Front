@@ -3,12 +3,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Pencil, Trash2, Check, X, Truck, Car, Users, Star, Info } from "lucide-react";
 import { PageHeader } from "../PageHeader";
+import { GraceDaysCard } from "../GraceDaysCard";
 import { DataGate } from "../DataGate";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NumericInput } from "@/components/ui/numeric-input";
 import { Label } from "@/components/ui/label";
@@ -215,12 +216,14 @@ export function SubscriptionPlansPage() {
     <div>
       <PageHeader
         title={t("Plans Tarifaires")}
-        description={t("Définissez les offres disponibles pour les gestionnaires de flotte.")}
+        description={t("Définissez les offres disponibles pour les entreprises clientes.")}
       >
         <Button onClick={openCreate}>
           <Plus className="h-4 w-4" /> {t("Créer un plan")}
         </Button>
       </PageHeader>
+
+      <GraceDaysCard />
 
       <div className="mb-6 flex items-start gap-3 rounded-xl border bg-muted/30 p-4 text-sm text-muted-foreground">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
@@ -342,7 +345,7 @@ export function SubscriptionPlansPage() {
       </DataGate>
 
       <Dialog open={dialogOpen} onOpenChange={(o) => !o && setDialogOpen(false)}>
-        <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
+        <DialogContent className="max-h-[90vh] sm:max-w-xl overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{editing ? t("Modifier le plan") : t("Créer un plan tarifaire")}</DialogTitle>
           </DialogHeader>
@@ -441,12 +444,12 @@ export function SubscriptionPlansPage() {
               </ul>
             )}
             {formError && <p className="text-sm text-destructive">{formError}</p>}
-            <div className="flex justify-end gap-2 pt-2">
+            <DialogFooter>
               <Button type="button" variant="secondary" onClick={() => setDialogOpen(false)}>{t("Annuler")}</Button>
               <Button type="submit" disabled={submitting || validationErrors.length > 0}>
                 {submitting ? t("Enregistrement…") : editing ? t("Mettre à jour") : t("Créer le plan")}
               </Button>
-            </div>
+            </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>

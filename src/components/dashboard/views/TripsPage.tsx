@@ -4,11 +4,11 @@ import { useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, Radio, Eye, Trash2, RotateCcw, Play } from "lucide-react";
+import { Plus, Eye, Trash2, RotateCcw, Play, Truck } from "lucide-react";
 import { PageHeader } from "../PageHeader";
 import { DataGate } from "../DataGate";
 import { LicensePlate } from "../LicensePlate";
-import { MapView, type MapPoint, type LatLng } from "../MapView";
+import { MapView, type MapPoint, type LatLng, type LiveLayer } from "../MapView";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -24,7 +24,10 @@ import {
   useManagerVehicles,
 } from "@/lib/offline/hooks/useManagerResources";
 import { TripSyncBadge } from "@/components/offline/EntitySyncBadges";
-import type { ApiDriver, ApiTrip, ApiVehicle } from "@/lib/api/types/manager";
+import type { ApiDriver, ApiTrip, ApiVehicle, LiveTripPosition } from "@/lib/api/types/manager";
+import { fetchLiveTripPositions } from "@/lib/api/manager";
+import { useApiQuery } from "@/hooks/use-api-query";
+import { isStalePosition, positionSummary } from "@/lib/trips/live-positions";
 import {
   completedTrips,
   driverLabel,
@@ -43,8 +46,15 @@ import {
   type TripPeriodPreset,
 } from "@/lib/trips-period-filter";
 import { useLang } from "@/lib/i18n";
+import { codeLabel } from "@/lib/labels";
+import { stopProgress, stopTime } from "@/lib/trips/stops";
+import { useAutoRefresh } from "@/lib/trips/useAutoRefresh";
+import { CAMEROON_VIEW, DEFAULT_MAP_CENTER } from "@/lib/geocoding";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
+import { useFleetScope } from "@/lib/fleets/scope";
+import { FleetScopeNotice } from "../FleetScopeSwitcher";
+import { FleetTag } from "../FleetTag";
 
 const TripsHistoryToolbar = dynamic(
   () =>
@@ -91,6 +101,32 @@ function exportTripsCsv(trips: ApiTrip[], vehicles: ApiVehicle[], drivers: ApiDr
   a.download = `trajets-${new Date().toISOString().slice(0, 10)}.csv`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+/** « Position : il y a 3 min · 42 km/h » ou « Position non partagée par le chauffeur ». */
+function LivePositionLine({
+  position,
+  t,
+  className,
+}: {
+  position: LiveTripPosition | undefined;
+  t: (key: string) => string;
+  className?: string;
+}) {
+  const last = position?.last ?? null;
+  const fresh = last && !isStalePosition(last);
+  return (
+    <p className={cn("flex items-center gap-1.5 truncate text-xs", fresh ? "text-foreground" : "text-muted-foreground", className)}>
+      <Truck className={cn("h-3.5 w-3.5 shrink-0", fresh ? "text-emerald-600" : "text-muted-foreground")} aria-hidden="true" />
+      {last ? (
+        <span className="truncate">
+          {t("Position")} : {positionSummary(last, t)}
+        </span>
+      ) : (
+        <span className="truncate">{t("Position non partagée par le chauffeur")}</span>
+      )}
+    </p>
+  );
 }
 
 type TripTableProps = {
@@ -155,22 +191,30 @@ function TripTable({
             trips.map((trip, i) => (
               <tr key={trip.id} className={cn(i % 2 && "bg-muted/20")}>
                 <td className="px-4 py-3 font-mono text-xs font-semibold text-primary">
-                  {trip.tripCode ?? "—"}
+                  {trip.tripCode ?? "-"}
                   <TripSyncBadge entityId={trip.id} />
                 </td>
                 <td className="px-4 py-3">{formatTripDateTime(trip.startDate, trip.startTime)}</td>
                 {showEndColumn && (
                   <td className="px-4 py-3">
-                    {trip.endDate ? formatTripDateTime(trip.endDate, trip.endTime) : "—"}
+                    {trip.endDate ? formatTripDateTime(trip.endDate, trip.endTime) : "-"}
                   </td>
                 )}
                 <td className="px-4 py-3">{driverName(trip.driverId)}</td>
                 <td className="px-4 py-3">
-                  <LicensePlate plate={vehiclePlateById(vehicles, trip.vehicleId) ?? "—"} />
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <LicensePlate plate={vehiclePlateById(vehicles, trip.vehicleId) ?? "-"} />
+                    <FleetTag fleetId={trip.fleetId} />
+                  </span>
                 </td>
                 <td className="px-4 py-3">{formatTripDistance(trip)}</td>
                 <td className="px-4 py-3">
                   <Badge variant={tripStatusBadgeVariant(trip.status)}>{tripStatusLabel(trip.status)}</Badge>
+                  {stopProgress(trip).total > 1 && (
+                    <p className="mt-1 text-xs tabular-nums text-muted-foreground">
+                      {stopProgress(trip).done} / {stopProgress(trip).total} {t("arrêts")}
+                    </p>
+                  )}
                   {trip.interrupted && (
                     <Badge variant="destructive" className="ml-1">{t("Interrompu")}</Badge>
                   )}
@@ -240,6 +284,7 @@ export function TripsPage() {
   const activeTab = tabParam && VALID_TABS.has(tabParam) ? tabParam : "ongoing";
 
   const { data: trips, loading, error, refetch } = useManagerTrips();
+  const { fleetId: scopeFleet } = useFleetScope();
   const { data: vehicles } = useManagerVehicles();
   const { data: drivers } = useManagerDrivers();
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -249,10 +294,30 @@ export function TripsPage() {
   const [customTo, setCustomTo] = useState("");
   const [exportingPdf, setExportingPdf] = useState(false);
   const [startingId, setStartingId] = useState<string | null>(null);
+  const [startError, setStartError] = useState<string | null>(null);
+  // Positions partagées par les chauffeurs (un appel pour tous les trajets en cours).
+  const { data: livePositions, refetch: refetchLive } = useApiQuery(
+    () => fetchLiveTripPositions().catch(() => [] as LiveTripPosition[]),
+    []
+  );
+  // Suivi en direct : les actions des chauffeurs (arrêts, échecs, fin de tournée) et leurs positions remontent seules.
+  useAutoRefresh(
+    () => {
+      void refetch();
+      if (activeTab === "live") void refetchLive();
+    },
+    activeTab !== "history",
+    activeTab === "live" ? 20_000 : 45_000
+  );
+  const positionByTrip = useMemo(
+    () => new Map((livePositions ?? []).map((p) => [p.tripId, p] as const)),
+    [livePositions]
+  );
 
-  const created = useMemo(() => sortTripsByDeparture(scheduledTrips(trips ?? [])), [trips]);
-  const ongoing = useMemo(() => sortTripsByDeparture(ongoingTrips(trips ?? [])), [trips]);
-  const allHistory = useMemo(() => sortTripsByDeparture(completedTrips(trips ?? [])), [trips]);
+  const scopedTrips = useMemo(() => (trips ?? []).filter((tr) => !scopeFleet || tr.fleetId === scopeFleet), [trips, scopeFleet]);
+  const created = useMemo(() => sortTripsByDeparture(scheduledTrips(scopedTrips)), [scopedTrips]);
+  const ongoing = useMemo(() => sortTripsByDeparture(ongoingTrips(scopedTrips)), [scopedTrips]);
+  const allHistory = useMemo(() => sortTripsByDeparture(completedTrips(scopedTrips)), [scopedTrips]);
   const filteredHistory = useMemo(
     () => filterTripsByPeriod(allHistory, periodPreset, customFrom, customTo),
     [allHistory, periodPreset, customFrom, customTo]
@@ -271,9 +336,10 @@ export function TripsPage() {
   const selectedMap = useMemo(() => {
     if (!selectedTrip) {
       return {
-        center: [3.9, 11.0] as LatLng,
+        center: CAMEROON_VIEW.center as LatLng,
         points: [] as MapPoint[],
         route: [] as LatLng[],
+        live: undefined as LiveLayer | undefined,
       };
     }
 
@@ -282,38 +348,74 @@ export function TripsPage() {
         ? [selectedTrip.departureLat, selectedTrip.departureLng]
         : null;
 
+    // Position partagée par le chauffeur (suivi GPS), sinon dernière position connue du véhicule.
+    const tracked = positionByTrip.get(selectedTrip.id);
     const vehicle = (vehicles ?? []).find((v) => v.id === selectedTrip.vehicleId);
     const current = vehicle?.operationalParameters?.currentLocation;
-    const currentPos: LatLng | null = current
-      ? [current.latitude, current.longitude]
-      : null;
+    const currentPos: LatLng | null = tracked?.last
+      ? [tracked.last.lat, tracked.last.lng]
+      : current
+        ? [current.latitude, current.longitude]
+        : null;
+    const plate = tracked?.licensePlate ?? vehiclePlateById(vehicles ?? [], selectedTrip.vehicleId) ?? undefined;
+    const track: LatLng[] = (tracked?.track ?? []).map((p) => [p.lat, p.lng] as LatLng);
 
+    const STOP_COLORS: Record<string, string> = { PENDING: "#2696e4", ARRIVED: "#f59e0b", COMPLETED: "#10b981", FAILED: "#ef4444", SKIPPED: "#94a3b8" };
+    const stops = (selectedTrip.stops ?? []).filter((st) => st.latitude != null && st.longitude != null);
     const points: MapPoint[] = [];
     if (departure) {
       points.push({
         position: departure,
-        label: `Départ — ${selectedTrip.departureLocation ?? selectedTrip.tripCode}`,
-        color: "#22c55e",
+        label: `${t("Départ")} · ${selectedTrip.departureLocation ?? selectedTrip.tripCode}`,
+        color: "#0f3552",
+        kind: "start",
+        badge: "D",
       });
     }
-    if (currentPos) {
+    stops.forEach((st) =>
       points.push({
-        position: currentPos,
-        label: `${vehiclePlateById(vehicles ?? [], selectedTrip.vehicleId) ?? "Véhicule"} — ${driverName(selectedTrip.driverId)}`,
-        color: "#2696e4",
-      });
-    }
+        position: [Number(st.latitude), Number(st.longitude)],
+        label: `${st.sequence}. ${st.location} · ${codeLabel(st.status, "stopStatus")}`,
+        color: STOP_COLORS[st.status] ?? "#2696e4",
+        kind: "stop",
+        badge: String(st.sequence),
+      })
+    );
+    const live: LiveLayer | undefined =
+      currentPos || track.length > 1
+        ? {
+            vehicles: currentPos
+              ? [
+                  {
+                    position: currentPos,
+                    plate,
+                    label: [
+                      plate ?? t("Véhicule"),
+                      driverName(selectedTrip.driverId),
+                      tracked?.last ? positionSummary(tracked.last, t) : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · "),
+                    stale: isStalePosition(tracked?.last),
+                  },
+                ]
+              : [],
+            tracks: track.length > 1 ? [track] : [],
+          }
+        : undefined;
 
+    // Itinéraire prévu : départ puis arrêts dans l'ordre de passage.
     const route: LatLng[] = [];
     if (departure) route.push(departure);
-    if (currentPos) route.push(currentPos);
+    stops.forEach((st) => route.push([Number(st.latitude), Number(st.longitude)]));
 
     return {
-      center: currentPos ?? departure ?? ([3.9, 11.0] as LatLng),
+      center: departure ?? currentPos ?? (DEFAULT_MAP_CENTER as LatLng),
       points,
       route,
+      live,
     };
-  }, [selectedTrip, vehicles, drivers]);
+  }, [selectedTrip, vehicles, drivers, positionByTrip, t]);
 
   function changeTab(tab: string) {
     router.replace(`/dashboard/manager/trips?tab=${tab}`, { scroll: false });
@@ -321,10 +423,13 @@ export function TripsPage() {
 
   async function handleStartTrip(id: string) {
     setStartingId(id);
+    setStartError(null);
     try {
       await startTripOfflineAware(id);
       refetch();
       router.replace("/dashboard/manager/trips?tab=ongoing", { scroll: false });
+    } catch (err) {
+      setStartError(err instanceof Error ? err.message : t("Action impossible."));
     } finally {
       setStartingId(null);
     }
@@ -373,6 +478,7 @@ export function TripsPage() {
           </Button>
         </div>
       </PageHeader>
+      <FleetScopeNotice />
 
       <DataGate loading={loading} error={error}>
         <Tabs value={activeTab} onValueChange={changeTab}>
@@ -390,6 +496,7 @@ export function TripsPage() {
           </TabsList>
 
           <TabsContent value="created">
+            {startError ? <p className="mb-3 text-sm text-destructive">{startError}</p> : null}
             <TripTable
               trips={created}
               vehicles={vehicles ?? []}
@@ -459,54 +566,119 @@ export function TripsPage() {
                         <span className="mx-2 text-muted-foreground">·</span>
                         <span>{driverName(selectedTrip.driverId)}</span>
                         <span className="mx-2 text-muted-foreground">·</span>
-                        <LicensePlate plate={vehiclePlateById(vehicles ?? [], selectedTrip.vehicleId) ?? "—"} />
+                        <LicensePlate plate={vehiclePlateById(vehicles ?? [], selectedTrip.vehicleId) ?? "-"} />
+                        <LivePositionLine position={positionByTrip.get(selectedTrip.id)} t={t} className="mt-1" />
                       </div>
                     )}
                     <MapView
                       key={selectedId}
                       className="h-[380px] w-full"
                       center={selectedMap.center}
-                      zoom={8}
+                      zoom={selectedMap.points.length || selectedMap.live ? 12 : CAMEROON_VIEW.zoom}
                       points={selectedMap.points}
                       route={selectedMap.route}
+                      live={selectedMap.live}
+                      routeStyle="planned"
                       fitToContent
                     />
                   </CardContent>
                 </Card>
 
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                  {ongoing.map((trip) => (
-                    <Card
-                      key={trip.id}
-                      className={cn(
-                        "cursor-pointer transition hover:border-primary/40",
-                        selectedId === trip.id && "border-primary ring-2 ring-primary/20"
-                      )}
-                      onClick={() => setSelectedOngoing(trip.id)}
-                    >
-                      <CardContent className="p-4">
+                  {ongoing.map((trip) => {
+                    const progress = stopProgress(trip);
+                    const upcoming = (trip.stops ?? []).find((st) => st.status === "ARRIVED") ?? (trip.stops ?? []).find((st) => st.status === "PENDING");
+                    const failed = (trip.stops ?? []).filter((st) => st.status === "FAILED").length;
+                    const late = (trip.stops ?? []).filter((st) => st.punctuality === "LATE").length;
+                    const lastClosed = [...(trip.stops ?? [])]
+                      .filter((st) => st.completedAt)
+                      .sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? ""))[0];
+                    return (
+                      <div
+                        role="button"
+                        tabIndex={0}
+                        key={trip.id}
+                        onClick={() => setSelectedOngoing(trip.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.preventDefault();
+                            setSelectedOngoing(trip.id);
+                          }
+                        }}
+                        className={cn(
+                          "cursor-pointer rounded-2xl border border-border/60 bg-card p-4 text-left shadow-dashboard transition-colors hover:border-primary/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+                          selectedId === trip.id && "border-primary ring-2 ring-primary/20"
+                        )}
+                      >
                         <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 text-success">
-                            <Radio className="h-4 w-4 animate-pulse" />
-                            <span className="text-xs font-semibold">{t("En direct")}</span>
+                          <span className="font-mono text-xs font-semibold text-muted-foreground">{trip.tripCode}</span>
+                          <div className="flex gap-1">
+                            {trip.interrupted && <Badge variant="destructive">{t("Interrompu")}</Badge>}
+                            <Badge variant={tripStatusBadgeVariant(trip.status)}>{tripStatusLabel(trip.status)}</Badge>
                           </div>
-                          <Badge variant={tripStatusBadgeVariant(trip.status)}>
-                            {tripStatusLabel(trip.status)}
-                          </Badge>
-                          {trip.interrupted && (
-                            <Badge variant="destructive">{t("Interrompu")}</Badge>
-                          )}
                         </div>
-                        <p className="mt-2 font-mono text-xs font-semibold text-primary">{trip.tripCode}</p>
-                        <p className="mt-1 font-medium">{driverName(trip.driverId)}</p>
-                        <LicensePlate plate={vehiclePlateById(vehicles ?? [], trip.vehicleId) ?? "—"} className="mt-1" />
-                        <p className="mt-2 text-xs text-muted-foreground">
-                          Départ {formatTripDateTime(trip.startDate, trip.startTime)}
-                          {tripDisplayDistance(trip) != null ? ` · ${formatTripDistance(trip)}` : ""}
-                        </p>
-                      </CardContent>
-                    </Card>
-                  ))}
+                        <div className="mt-3 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="truncate font-medium">{driverName(trip.driverId)}</p>
+                            <p className="truncate text-xs text-muted-foreground">
+                              {t("Départ")} {formatTripDateTime(trip.startDate, trip.startTime)}
+                            </p>
+                          </div>
+                          <span className="flex shrink-0 flex-col items-end gap-1">
+                            <LicensePlate plate={vehiclePlateById(vehicles ?? [], trip.vehicleId) ?? "-"} className="shrink-0" />
+                            <FleetTag fleetId={trip.fleetId} />
+                          </span>
+                        </div>
+                        <LivePositionLine position={positionByTrip.get(trip.id)} t={t} className="mt-2" />
+                        {progress.total > 0 && (
+                          <div className="mt-3 border-t border-border/60 pt-3">
+                            <div className="flex h-1.5 gap-0.5 overflow-hidden rounded-full bg-muted">
+                              {(trip.stops ?? []).map((st) => (
+                                <div
+                                  key={st.id}
+                                  className={cn(
+                                    "flex-1",
+                                    st.status === "COMPLETED" ? "bg-emerald-500" : st.status === "FAILED" ? "bg-destructive" : st.status === "SKIPPED" ? "bg-muted-foreground/40" : st.status === "ARRIVED" ? "bg-warning" : "bg-transparent"
+                                  )}
+                                />
+                              ))}
+                            </div>
+                            <p className="mt-2 truncate text-xs text-muted-foreground">
+                              <span className="tabular-nums">{progress.done}/{progress.total}</span> {t("arrêts")}
+                              {upcoming ? ` · ${t("Prochain")} : ${upcoming.location}` : ""}
+                            </p>
+                            {lastClosed && (
+                              <p className="mt-1 truncate text-xs text-muted-foreground">
+                                {t("Dernier arrêt")} : {lastClosed.location} · {codeLabel(lastClosed.status, "stopStatus")} {stopTime(lastClosed.completedAt)}
+                              </p>
+                            )}
+                            {trip.interrupted && trip.interruptionIncidentId && (
+                              <Link
+                                href={`/dashboard/manager/operations/incidents/${trip.interruptionIncidentId}`}
+                                onClick={(e) => e.stopPropagation()}
+                                className="mt-1 block truncate text-xs font-medium text-destructive hover:underline"
+                              >
+                                {t("Véhicule immobilisé : voir l'incident")}
+                              </Link>
+                            )}
+                            {(failed > 0 || late > 0) && (
+                              <div className="mt-2 flex flex-wrap gap-1">
+                                {failed > 0 && <Badge variant="destructive">{failed} {t("arrêt(s) non servi(s)")}</Badge>}
+                                {late > 0 && <Badge variant="warning">{late} {t("arrivée(s) en retard")}</Badge>}
+                              </div>
+                            )}
+                          </div>
+                        )}
+                        <Link
+                          href={`/dashboard/manager/trips/${trip.id}?returnTab=live`}
+                          onClick={(e) => e.stopPropagation()}
+                          className="mt-3 inline-flex text-xs font-medium text-primary hover:underline"
+                        >
+                          {t("Voir les détails")}
+                        </Link>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             )}

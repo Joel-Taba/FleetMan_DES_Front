@@ -82,7 +82,7 @@ export function DocumentPreviewCard({
 
   return (
     <div className="group overflow-hidden rounded-xl border bg-card transition hover:border-primary/30 hover:shadow-soft">
-      <div className="relative aspect-[4/3] bg-muted/40">
+      <div className="relative h-36 bg-muted/40">
         {(pdf || image) && previewLoading ? (
           <div className="flex h-full items-center justify-center text-muted-foreground">
             <Loader2 className="h-6 w-6 animate-spin" />

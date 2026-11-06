@@ -19,8 +19,7 @@ import {
   DialogContent,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+  DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import {
   assignFleetsToManager,
   deleteFleetManager,
@@ -277,7 +276,7 @@ export function ManagersManagement() {
               {t("Créer un gestionnaire")}
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-lg">
+          <DialogContent className="sm:max-w-lg">
             <DialogHeader>
               <DialogTitle>{t("Nouveau gestionnaire de flotte")}</DialogTitle>
             </DialogHeader>
@@ -503,10 +502,10 @@ export function ManagersManagement() {
       </DataGate>
 
       <Dialog open={!!assignTarget} onOpenChange={(o) => !o && setAssignTarget(null)}>
-        <DialogContent className="max-w-md max-h-[80vh] overflow-y-auto">
+        <DialogContent className="sm:max-w-md max-h-[80vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>
-              {t("Lui transférer des flottes")} {assignTarget ? `— ${assignTarget.name}` : ""}
+              {t("Lui transférer des flottes")} {assignTarget ? ` · ${assignTarget.name}` : ""}
             </DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
@@ -534,7 +533,7 @@ export function ManagersManagement() {
                   </span>
                   {fleet.managerUserId && (
                     <span className="text-xs text-muted-foreground">
-                      {managerNameById.get(fleet.managerUserId) ?? "—"}
+                      {managerNameById.get(fleet.managerUserId) ?? "-"}
                     </span>
                   )}
                 </label>
@@ -542,21 +541,21 @@ export function ManagersManagement() {
             </div>
           )}
           {assignError && <p className="text-sm text-destructive">{assignError}</p>}
-          <div className="flex justify-end gap-2 pt-2">
+          <DialogFooter>
             <Button variant="secondary" onClick={() => setAssignTarget(null)}>
               {t("Annuler")}
             </Button>
             <Button onClick={handleAssignSubmit} disabled={assigning || selectedFleetIds.size === 0}>
               {assigning ? t("Transfert…") : t("Transférer")}
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
       <Dialog open={!!suspendTarget} onOpenChange={(o) => !o && setSuspendTarget(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>{t("Suspendre")} {suspendTarget ? `— ${suspendTarget.name}` : ""}</DialogTitle>
+            <DialogTitle>{t("Suspendre")} {suspendTarget ? ` · ${suspendTarget.name}` : ""}</DialogTitle>
           </DialogHeader>
           <p className="text-sm text-muted-foreground">
             {t("Le gestionnaire ne pourra plus se connecter et ses flottes seront gelées (aucun nouveau trajet ni affectation ; les trajets en cours peuvent se terminer) jusqu'à sa réactivation ou au transfert de ses flottes.")}
@@ -565,7 +564,7 @@ export function ManagersManagement() {
             <Label htmlFor="suspend-reason">{t("Motif")}</Label>
             <Textarea id="suspend-reason" value={suspendReason} onChange={(e) => setSuspendReason(e.target.value)} />
           </div>
-          <div className="flex justify-end gap-2 pt-2">
+          <DialogFooter>
             <Button variant="secondary" onClick={() => setSuspendTarget(null)}>{t("Annuler")}</Button>
             <Button
               variant="destructive"
@@ -574,7 +573,7 @@ export function ManagersManagement() {
             >
               {t("Suspendre")}
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

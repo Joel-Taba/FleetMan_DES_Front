@@ -1,13 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
-import { AlertTriangle, Check, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { AlertTriangle, BellRing, Check, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useApiQuery } from "@/hooks/use-api-query";
+import { useFleetScope } from "@/lib/fleets/scope";
+import { useManagerDrivers, useManagerVehicles } from "@/lib/offline/hooks/useManagerResources";
 import {
   approveDocument,
   fetchComplianceReport,
@@ -16,7 +18,9 @@ import {
   fetchMissingDocuments,
   fetchPendingDocuments,
   rejectDocument,
+  requestPersonDocument,
 } from "@/lib/api/manager";
+import { useRefetchOnFocus } from "@/lib/workforce/useRefetchOnFocus";
 import { useLang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { DataGate } from "./DataGate";
@@ -39,7 +43,35 @@ export function DocumentReviewPanel({ basePath }: { basePath: "manager" | "admin
   const { data: missing, refetch: refetchMissing } = useApiQuery(fetchMissingDocuments, []);
   const { data: expiringPage } = useApiQuery(() => fetchExpiringDocuments(30, 0, 50), []);
   const { data: expiredPage } = useApiQuery(() => fetchExpiredDocuments(0, 50), []);
+  // Gestionnaire : la flotte de travail limite les pièces aux véhicules et chauffeurs de cette flotte.
+  const { fleetId: scopeFleet } = useFleetScope();
+  const { data: scopeVehicles } = useManagerVehicles();
+  const { data: scopeDrivers } = useManagerDrivers();
+  const fleetOfTarget = useMemo(() => {
+    const m = new Map<string, string | null | undefined>();
+    (scopeVehicles ?? []).forEach((v) => m.set(v.id, v.fleetId));
+    (scopeDrivers ?? []).forEach((d) => m.set(d.userId, d.fleetId));
+    return m;
+  }, [scopeVehicles, scopeDrivers]);
+  const inScope = (targetType: string | null | undefined, targetId: string | null | undefined) =>
+    basePath !== "manager" || !scopeFleet || targetType === "MANAGER" || fleetOfTarget.get(targetId ?? "") === scopeFleet;
   const [actionError, setActionError] = useState<string | null>(null);
+  const [actionInfo, setActionInfo] = useState<string | null>(null);
+  // Nouveaux dépôts arrivés pendant que la file reste ouverte.
+  useRefetchOnFocus(refetchPending, refetchMissing, refetchReport);
+
+  async function requestPiece(entityType: string, entityId: string, docType: string) {
+    const message = window.prompt(t("Message pour la personne (facultatif)"));
+    if (message === null) return;
+    setActionError(null);
+    setActionInfo(null);
+    try {
+      await requestPersonDocument(entityType === "MANAGER" ? "manager" : "driver", entityId, docType, message.trim() || null);
+      setActionInfo(t("Demande envoyée : la personne est notifiée."));
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : t("Action impossible."));
+    }
+  }
 
   function entityHref(type: string, id: string) {
     if (type === "VEHICLE") return basePath === "manager" ? `/dashboard/manager/vehicles/${id}` : null;
@@ -49,7 +81,7 @@ export function DocumentReviewPanel({ basePath }: { basePath: "manager" | "admin
 
   function entity(type: string, id: string, name?: string | null) {
     const href = entityHref(type, id);
-    const label = name || "—";
+    const label = name || "-";
     return href ? <Link href={href} className="text-primary hover:underline">{label}</Link> : <span>{label}</span>;
   }
 
@@ -73,8 +105,10 @@ export function DocumentReviewPanel({ basePath }: { basePath: "manager" | "admin
 
   const score = Math.round(report?.complianceRate ?? 0);
   const scoreColor = score >= 90 ? "text-success" : score >= 70 ? "text-warning" : "text-destructive";
-  const expiring = expiringPage?.content ?? [];
-  const expired = expiredPage?.content ?? [];
+  const expiring = (expiringPage?.content ?? []).filter((i) => inScope(i.entityType, i.entityId));
+  const expired = (expiredPage?.content ?? []).filter((i) => inScope(i.entityType, i.entityId));
+  const pendingShown = (pending ?? []).filter((d) => inScope(d.targetType, d.targetId));
+  const missingShown = (missing ?? []).filter((m) => inScope(m.entityType, m.entityId));
   const stats = report
     ? [
         { label: t("Pièces exigées"), value: report.totalDocuments, className: "" },
@@ -112,23 +146,24 @@ export function DocumentReviewPanel({ basePath }: { basePath: "manager" | "admin
       </DataGate>
 
       {actionError ? <p className="mb-4 text-sm text-destructive">{actionError}</p> : null}
+      {actionInfo ? <p className="mb-4 text-sm text-success">{actionInfo}</p> : null}
 
       <Tabs defaultValue="pending">
         <TabsList className="h-auto flex-wrap">
-          <TabsTrigger value="pending">{t("À contrôler")} ({(pending ?? []).length})</TabsTrigger>
-          <TabsTrigger value="missing">{t("Manquantes")} ({(missing ?? []).length})</TabsTrigger>
+          <TabsTrigger value="pending">{t("À contrôler")} ({pendingShown.length})</TabsTrigger>
+          <TabsTrigger value="missing">{t("Manquantes")} ({missingShown.length})</TabsTrigger>
           <TabsTrigger value="expiring">{t("Expirent sous 30 jours")} ({expiring.length})</TabsTrigger>
           <TabsTrigger value="expired">{t("Expirées")} ({expired.length})</TabsTrigger>
         </TabsList>
 
         <TabsContent value="pending">
-          {(pending ?? []).length === 0 ? (
+          {pendingShown.length === 0 ? (
             <p className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
               {t("Aucune pièce à contrôler.")}
             </p>
           ) : (
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {(pending ?? []).map((d) => (
+              {pendingShown.map((d) => (
                 <div key={d.id} className="space-y-2">
                   <DocumentPreviewCard
                     doc={{
@@ -169,10 +204,11 @@ export function DocumentReviewPanel({ basePath }: { basePath: "manager" | "admin
                   <th className="px-4 py-3">{t("Véhicule ou personne")}</th>
                   <th className="px-4 py-3">{t("Pièce")}</th>
                   <th className="px-4 py-3">{t("État")}</th>
+                  <th className="px-4 py-3 text-right">{t("Actions")}</th>
                 </tr>
               </thead>
               <tbody>
-                {(missing ?? []).map((m) => (
+                {missingShown.map((m) => (
                   <tr key={`${m.entityId}-${m.docType}`} className="border-t">
                     <td className="px-4 py-2">{entity(m.entityType, m.entityId, m.entityName)}</td>
                     <td className="px-4 py-2">{docTypeLabel(m.docType, t)}</td>
@@ -181,10 +217,17 @@ export function DocumentReviewPanel({ basePath }: { basePath: "manager" | "admin
                         {t(STATE_LABEL[m.state] ?? m.state)}
                       </Badge>
                     </td>
+                    <td className="px-4 py-2 text-right">
+                      {(m.entityType === "DRIVER" || m.entityType === "MANAGER") && (
+                        <Button size="sm" variant="ghost" className="gap-1" onClick={() => void requestPiece(m.entityType, m.entityId, m.docType)}>
+                          <BellRing className="h-3.5 w-3.5" /> {t("Demander")}
+                        </Button>
+                      )}
+                    </td>
                   </tr>
                 ))}
-                {(missing ?? []).length === 0 && (
-                  <tr><td colSpan={3} className="px-4 py-6 text-center text-muted-foreground">{t("Aucune pièce manquante.")}</td></tr>
+                {missingShown.length === 0 && (
+                  <tr><td colSpan={4} className="px-4 py-6 text-center text-muted-foreground">{t("Aucune pièce manquante.")}</td></tr>
                 )}
               </tbody>
             </table>
@@ -203,7 +246,7 @@ export function DocumentReviewPanel({ basePath }: { basePath: "manager" | "admin
                       <li key={item.documentId} className="flex items-center justify-between gap-2 text-sm">
                         <span className="flex min-w-0 items-center gap-2 truncate">
                           {value === "expired" && <AlertTriangle className="h-4 w-4 shrink-0 text-destructive" />}
-                          {docTypeLabel(item.docType, t)} — {entity(item.entityType, item.entityId, item.entityName)}
+                          {docTypeLabel(item.docType, t)} · {entity(item.entityType, item.entityId, item.entityName)}
                         </span>
                         <Badge variant={value === "expired" ? "destructive" : "warning"} className="shrink-0">
                           {new Date(item.expiryDate).toLocaleDateString()}

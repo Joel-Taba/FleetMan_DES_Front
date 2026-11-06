@@ -7,13 +7,14 @@ import { DataGate } from "../DataGate";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MapView, type MapZone } from "../MapView";
 import { useApiQuery } from "@/hooks/use-api-query";
 import { fetchGeofenceZones } from "@/lib/api/manager";
 import { useLang } from "@/lib/i18n";
+import { CAMEROON_VIEW } from "@/lib/geocoding";
 
 function zoneToMapZone(z: Record<string, unknown>): MapZone | null {
   const name = String(z.name ?? z.label ?? "Zone");
@@ -51,8 +52,8 @@ export function GeofencingPage() {
           <Card className="relative min-h-[420px] flex-1 overflow-hidden">
             <CardContent className="relative h-full min-h-[420px] p-0">
               <MapView
-                center={zones[0]?.center ?? [3.95, 10.9]}
-                zoom={7}
+                center={zones[0]?.center ?? CAMEROON_VIEW.center}
+                zoom={zones.length ? 12 : CAMEROON_VIEW.zoom}
                 zones={zones}
               />
             </CardContent>
@@ -114,10 +115,10 @@ export function GeofencingPage() {
               <Label>{t("Nom de la zone")}</Label>
               <Input value={zoneName} onChange={(e) => setZoneName(e.target.value)} />
             </div>
-            <div className="flex justify-end gap-2">
+            <DialogFooter>
               <Button variant="secondary" onClick={() => setEditZone(null)}>{t("Annuler")}</Button>
               <Button onClick={() => { setEditZone(null); }}>{t("Enregistrer")}</Button>
-            </div>
+            </DialogFooter>
           </div>
         </DialogContent>
       </Dialog>

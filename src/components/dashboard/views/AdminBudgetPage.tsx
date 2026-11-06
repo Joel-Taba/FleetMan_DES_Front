@@ -173,7 +173,7 @@ export function AdminBudgetPage() {
                                 <div className={`h-full ${pct >= 100 ? "bg-red-500" : pct >= 80 ? "bg-yellow-400" : "bg-green-500"}`} style={{ width: `${pct}%` }} />
                               </div>
                             </div>
-                          ) : "—"}
+                          ) : "-"}
                         </td>
                         <td className="px-3 py-3">
                           <div className="flex items-center justify-end gap-2">
@@ -231,8 +231,8 @@ export function AdminBudgetPage() {
                         {codeLabel(exp.expenseType)}
                         {exp.overBudget && <p className="text-[10px] font-medium text-red-600">{t("Dépassement de budget")}</p>}
                       </td>
-                      <td className="px-3 py-3 font-mono text-xs">{exp.vehicleRegistration ?? "—"}</td>
-                      <td className="max-w-[14rem] truncate px-3 py-3 text-muted-foreground">{exp.description ?? "—"}</td>
+                      <td className="px-3 py-3 font-mono text-xs">{exp.vehicleRegistration ?? "-"}</td>
+                      <td className="max-w-[14rem] truncate px-3 py-3 text-muted-foreground">{exp.description ?? "-"}</td>
                       <td className="px-3 py-3 text-right font-semibold">{fmt(exp.amount)}</td>
                       <td className="px-3 py-3 text-muted-foreground">{new Date(exp.expenseDate).toLocaleDateString()}</td>
                       <td className="px-3 py-3">

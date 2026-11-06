@@ -154,7 +154,7 @@ export function AdminsManagement() {
               {t("Ajouter un Admin")}
             </Button>
           </DialogTrigger>
-          <DialogContent className="max-w-lg">
+          <DialogContent className="sm:max-w-lg">
             <DialogHeader>
               <DialogTitle>{t("Nouvel administrateur")}</DialogTitle>
             </DialogHeader>
@@ -280,7 +280,7 @@ export function AdminsManagement() {
                     <td className="hidden px-4 py-4 text-muted-foreground md:table-cell">
                       {admin.lastLoginAt
                         ? new Date(admin.lastLoginAt).toLocaleDateString(appLocale())
-                        : "—"}
+                        : "-"}
                     </td>
                     <td className="px-4 py-4">
                       <Badge variant={active ? "success" : "muted"}>

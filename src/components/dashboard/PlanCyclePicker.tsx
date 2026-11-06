@@ -58,7 +58,7 @@ export function PlanCyclePicker({
         >
           {active.map((p) => (
             <option key={p.id} value={p.id}>
-              {p.name} — {isFreePlan(p) ? t("Gratuit") : `${formatAmount(p.monthlyPrice, p.currency)}/${t("mois")}`}
+              {p.name} · {isFreePlan(p) ? t("Gratuit") : `${formatAmount(p.monthlyPrice, p.currency)}/${t("mois")}`}
             </option>
           ))}
         </select>

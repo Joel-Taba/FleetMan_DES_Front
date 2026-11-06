@@ -1,7 +1,6 @@
-import { ManagerSubscriptionPage } from "@/components/dashboard/views/ManagerSubscriptionPage";
+import { redirect } from "next/navigation";
 
-export const metadata = { title: "Subscription — FleetMan" };
-
+// L'abonnement est géré par l'administrateur de l'entreprise : aucune page côté gestionnaire.
 export default function Page() {
-  return <ManagerSubscriptionPage />;
+  redirect("/dashboard/manager");
 }

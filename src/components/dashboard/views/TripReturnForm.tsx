@@ -223,7 +223,7 @@ export function TripReturnForm() {
         </CardHeader>
         <CardContent className="space-y-4">
           <p className="text-xs text-muted-foreground">
-            {t("Le préfixe")} <span className="font-mono">{TRIP_CODE_PREFIX}</span> {t("est prérempli — complétez uniquement le numéro (ex. 0001).")}
+            {t("Le préfixe")} <span className="font-mono">{TRIP_CODE_PREFIX}</span> {t("est prérempli : complétez uniquement le numéro (ex. 0001).")}
           </p>
           <div className="flex gap-3">
             <div className="relative max-w-xs flex-1" ref={suggestionsRef}>
@@ -299,24 +299,24 @@ export function TripReturnForm() {
                 <div>
                   <p className="text-xs text-muted-foreground">{t("Index km départ")}</p>
                   <p className="font-medium font-mono">
-                    {trip.departureKmIndex != null ? `${trip.departureKmIndex.toLocaleString()} km` : "—"}
+                    {trip.departureKmIndex != null ? `${trip.departureKmIndex.toLocaleString()} km` : "-"}
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground">{t("Index carburant départ")}</p>
                   <p className="font-medium font-mono">
-                    {trip.departureFuelIndex != null ? `${trip.departureFuelIndex} L` : "—"}
+                    {trip.departureFuelIndex != null ? `${trip.departureFuelIndex} L` : "-"}
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground">{t("Mission")}</p>
-                  <p className="font-medium">{trip.missionObject ?? "—"}</p>
+                  <p className="font-medium">{trip.missionObject ?? "-"}</p>
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground">{t("Destination")}</p>
                   <p className="font-medium">
-                    {trip.destinationLocation ?? "—"}
-                    {trip.arrivedAt ? ` — ${t("livré le")} ${trip.arrivedAt.replace("T", " ").slice(0, 16)}` : ""}
+                    {trip.destinationLocation ?? "-"}
+                    {trip.arrivedAt ? ` · ${t("livré le")} ${trip.arrivedAt.replace("T", " ").slice(0, 16)}` : ""}
                   </p>
                 </div>
                 {trip.details && trip.details.length > 0 && (

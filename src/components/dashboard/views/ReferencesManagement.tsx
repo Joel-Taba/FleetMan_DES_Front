@@ -10,8 +10,7 @@ import {
   Dialog,
   DialogContent,
   DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -103,7 +102,7 @@ function ReferenceTabPanel({ kind, labelKey }: { kind: ReferenceKind; labelKey: 
           <DialogContent>
             <DialogHeader>
               <DialogTitle>
-                {editingId ? t("Modifier") : t("Nouvelle entrée")} — {label}
+                {editingId ? t("Modifier") : t("Nouvelle entrée")} · {label}
               </DialogTitle>
             </DialogHeader>
             <form className="space-y-4" onSubmit={handleSubmit}>
@@ -133,14 +132,14 @@ function ReferenceTabPanel({ kind, labelKey }: { kind: ReferenceKind; labelKey: 
                   onChange={(e) => setDescription(e.target.value)}
                 />
               </div>
-              <div className="flex justify-end gap-2">
+              <DialogFooter>
                 <Button type="button" variant="secondary" onClick={() => setDialogOpen(false)}>
                   {t("Annuler")}
                 </Button>
                 <Button type="submit" disabled={saving}>
                   {saving ? t("Enregistrement…") : t("Enregistrer")}
                 </Button>
-              </div>
+              </DialogFooter>
             </form>
           </DialogContent>
         </Dialog>
@@ -163,7 +162,7 @@ function ReferenceTabPanel({ kind, labelKey }: { kind: ReferenceKind; labelKey: 
                   <td className="px-4 py-3 font-mono text-xs">{item.code}</td>
                   <td className="px-4 py-3">{item.label}</td>
                   <td className="hidden px-4 py-3 text-muted-foreground md:table-cell">
-                    {item.description ?? "—"}
+                    {item.description ?? "-"}
                   </td>
                   <td className="px-4 py-3">
                     <div className="flex justify-end gap-1">

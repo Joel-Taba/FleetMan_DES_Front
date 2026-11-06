@@ -34,6 +34,8 @@ import { useLang } from "@/lib/i18n";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
 import { codeLabel } from "@/lib/labels";
+import { useFleetScope } from "@/lib/fleets/scope";
+import { FleetScopeNotice } from "../FleetScopeSwitcher";
 
 const statusConfig = VEHICLE_STATUS_UI;
 
@@ -77,6 +79,7 @@ export function VehiclesList() {
   const [formError, setFormError] = useState<string | null>(null);
 
   const { data: vehicles, loading, error, refetch } = useManagerVehicles();
+  const { fleetId: scopeFleet } = useFleetScope();
   const { data: fleets } = useApiQuery(fetchFleets, []);
   const { data: drivers } = useApiQuery(() => fetchDrivers(), []);
   const { data: vehicleTypes } = useApiQuery(fetchVehicleTypes, []);
@@ -98,6 +101,7 @@ export function VehiclesList() {
     return (
       (plate.toLowerCase().includes(q) || model.toLowerCase().includes(q)) &&
       (fleet === "all" || v.fleetId === fleet) &&
+      (!scopeFleet || v.fleetId === scopeFleet) &&
       // Les véhicules retirés du parc restent consultables (historique) mais sont masqués par défaut.
       (status === "all" ? uiStatus !== "RETIRED" : uiStatus === status)
     );
@@ -214,9 +218,9 @@ export function VehiclesList() {
           <DialogTrigger asChild>
             <Button><Plus className="h-4 w-4" /> {t("Enregistrer un véhicule")}</Button>
           </DialogTrigger>
-          <DialogContent className="max-w-lg">
+          <DialogContent className="sm:max-w-lg">
             <DialogHeader>
-              <DialogTitle>Nouveau véhicule — Étape {step + 1}/4</DialogTitle>
+              <DialogTitle>Nouveau véhicule · Étape {step + 1}/4</DialogTitle>
             </DialogHeader>
             {formError && (
               <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -347,7 +351,7 @@ export function VehiclesList() {
             {step === 3 && (
               <dl className="space-y-2 text-sm">
                 <div className="flex justify-between"><dt className="text-muted-foreground">{t("Flotte")}</dt><dd>{fleetNameById(fleets ?? [], form.fleetId)}</dd></div>
-                <div className="flex justify-between"><dt className="text-muted-foreground">{t("Type")}</dt><dd>{t(typeById.get(form.vehicleTypeId)?.label ?? "—")}</dd></div>
+                <div className="flex justify-between"><dt className="text-muted-foreground">{t("Type")}</dt><dd>{t(typeById.get(form.vehicleTypeId)?.label ?? "-")}</dd></div>
                 <div className="flex justify-between"><dt className="text-muted-foreground">{t("Immatriculation")}</dt><dd className="font-mono">{form.licensePlate.toUpperCase()}</dd></div>
                 <div className="flex justify-between"><dt className="text-muted-foreground">{t("Véhicule")}</dt><dd>{form.brand} {form.model}{form.manufacturingYear ? ` (${form.manufacturingYear})` : ""}</dd></div>
                 {!isTrailer && (
@@ -376,6 +380,7 @@ export function VehiclesList() {
           </DialogContent>
         </Dialog>
       </PageHeader>
+      <FleetScopeNotice />
 
       <div className="mb-6 flex flex-wrap gap-3">
         <Input placeholder={t("Rechercher...")} className="max-w-xs" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -421,7 +426,7 @@ export function VehiclesList() {
                     </td>
                     <td className="px-4 py-3">{fleetNameById(fleets ?? [], v.fleetId)}</td>
                     <td className="px-4 py-3">
-                      <Badge variant="outline">{v.vehicleTypeId ? t(typeById.get(v.vehicleTypeId)?.label ?? "—") : "—"}</Badge>
+                      <Badge variant="outline">{v.vehicleTypeId ? t(typeById.get(v.vehicleTypeId)?.label ?? "-") : "-"}</Badge>
                       {v.fuelType && <p className="mt-1 text-xs text-muted-foreground">{codeLabel(v.fuelType)}</p>}
                     </td>
                     <td className="px-4 py-3">

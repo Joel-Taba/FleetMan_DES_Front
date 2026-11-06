@@ -15,8 +15,7 @@ import {
   Dialog,
   DialogContent,
   DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import {
   assignFleetsToManager,
   fetchAdminFleets,
@@ -255,7 +254,7 @@ export function AdminFleetsPage() {
                   <td className="hidden px-4 py-4 text-muted-foreground lg:table-cell">
                     {fleet.creationDate
                       ? new Date(fleet.creationDate).toLocaleDateString(appLocale())
-                      : "—"}
+                      : "-"}
                   </td>
                   <td className="px-4 py-4">
                     <div className="flex items-center justify-end gap-1">
@@ -363,21 +362,21 @@ export function AdminFleetsPage() {
               />
             </div>
             {formError && <p className="text-sm text-destructive">{formError}</p>}
-            <div className="flex justify-end gap-2 pt-2">
+            <DialogFooter>
               <Button type="button" variant="secondary" onClick={() => setDialogOpen(false)}>
                 {t("Annuler")}
               </Button>
               <Button type="submit" disabled={submitting}>
                 {submitting ? t("Enregistrement…") : editing ? t("Mettre à jour") : t("Créer")}
               </Button>
-            </div>
+            </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
       {/* Transfert */}
       <Dialog open={!!transferFleet} onOpenChange={(o) => !o && setTransferFleet(null)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{t("Transférer la flotte")} {transferFleet ? `« ${transferFleet.name} »` : ""}</DialogTitle>
           </DialogHeader>
@@ -393,12 +392,12 @@ export function AdminFleetsPage() {
               ))}
           </select>
           {transferError && <p className="text-sm text-destructive">{transferError}</p>}
-          <div className="flex justify-end gap-2 pt-2">
+          <DialogFooter>
             <Button variant="secondary" onClick={() => setTransferFleet(null)}>{t("Annuler")}</Button>
             <Button disabled={!transferTo || transferring} onClick={() => void handleTransfer()}>
               {transferring ? t("Transfert…") : t("Transférer")}
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
@@ -415,7 +414,7 @@ export function AdminFleetsPage() {
                   <dt className="text-muted-foreground">{t("Gestionnaire")}</dt>
                   <dd className="font-medium">
                     {detailFleet.managerUserId
-                      ? managerNameById.get(detailFleet.managerUserId) ?? "—"
+                      ? managerNameById.get(detailFleet.managerUserId) ?? "-"
                       : t("Sans gestionnaire")}
                   </dd>
                 </div>
@@ -424,7 +423,7 @@ export function AdminFleetsPage() {
                   <dd className="font-medium">
                     {detailFleet.creationDate
                       ? new Date(detailFleet.creationDate).toLocaleDateString(appLocale())
-                      : "—"}
+                      : "-"}
                   </dd>
                 </div>
               </dl>

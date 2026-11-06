@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { LocateFixed, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -46,6 +47,29 @@ export function IncidentDeclareForm({
   const [thirdInsurer, setThirdInsurer] = useState("");
   const [thirdContact, setThirdContact] = useState("");
   const [estimate, setEstimate] = useState("");
+  const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [geoError, setGeoError] = useState<string | null>(null);
+
+  function locate() {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setGeoError(t("Position indisponible."));
+      return;
+    }
+    setLocating(true);
+    setGeoError(null);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+        setLocating(false);
+      },
+      () => {
+        setGeoError(t("Position indisponible."));
+        setLocating(false);
+      },
+      { enableHighAccuracy: true, timeout: 15000 }
+    );
+  }
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -55,6 +79,8 @@ export function IncidentDeclareForm({
       description,
       occurredAt: occurredAt ? `${occurredAt}:00` : undefined,
       locationLabel: location || undefined,
+      latitude: coords?.latitude,
+      longitude: coords?.longitude,
       vehicleDrivable: drivable,
       injuries: injuries || undefined,
       injuriesCount: injuries && injuriesCount ? Number(injuriesCount) : undefined,
@@ -90,6 +116,18 @@ export function IncidentDeclareForm({
         <div className="space-y-2">
           <Label htmlFor="inc-where">{t("Lieu")}</Label>
           <Input id="inc-where" value={location} onChange={(e) => setLocation(e.target.value)} placeholder={t("Carrefour, route, ville…")} />
+          {coords ? (
+            <span className="flex items-center gap-2 text-xs text-muted-foreground">
+              <LocateFixed className="h-3.5 w-3.5 text-success" aria-hidden="true" />
+              {coords.latitude.toFixed(5)}, {coords.longitude.toFixed(5)}
+              <button type="button" aria-label={t("Retirer")} onClick={() => setCoords(null)}><X className="h-3.5 w-3.5" /></button>
+            </span>
+          ) : (
+            <Button type="button" variant="outline" size="sm" className="gap-1" disabled={locating} onClick={locate}>
+              <LocateFixed className="h-3.5 w-3.5" aria-hidden="true" /> {locating ? t("Localisation…") : t("Joindre ma position")}
+            </Button>
+          )}
+          {geoError ? <span className="block text-xs text-destructive">{geoError}</span> : null}
         </div>
       </div>
       <div className="space-y-2">

@@ -159,7 +159,7 @@ export function ManagerSubscriptionPage() {
                   </div>
                   <div>
                     <p className="text-xs text-muted-foreground">{t("Début")}</p>
-                    <p className="font-medium">{subscription.subscriptionStart ? formatDate(subscription.subscriptionStart) : "—"}</p>
+                    <p className="font-medium">{subscription.subscriptionStart ? formatDate(subscription.subscriptionStart) : "-"}</p>
                   </div>
                   <div>
                     <p className="text-xs text-muted-foreground">{t("Échéance")}</p>
@@ -194,10 +194,10 @@ export function ManagerSubscriptionPage() {
                 ) : pending ? (
                   <>
                     <p>
-                      {t("Commande en attente")} : <strong>{pending.planName}</strong> ({codeLabel(pending.billingCycle)}) —{" "}
+                      {t("Commande en attente")} : <strong>{pending.planName}</strong> ({codeLabel(pending.billingCycle)}) · {" "}
                       <strong>{formatAmount(pending.amount, pending.currency)}</strong>
                     </p>
-                    <p className="font-mono text-xs text-muted-foreground">{t("Référence")} : {pending.paymentReference ?? "—"}</p>
+                    <p className="font-mono text-xs text-muted-foreground">{t("Référence")} : {pending.paymentReference ?? "-"}</p>
                     {pending.simulation && (
                       <p className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 p-3 text-xs">
                         <FlaskConical className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
@@ -349,7 +349,7 @@ export function ManagerSubscriptionPage() {
                       <td className="px-4 py-3">{o.billingCycle ? codeLabel(o.billingCycle) : t("Gratuit")}</td>
                       <td className="px-4 py-3 text-right tabular-nums">{formatAmount(o.amount, o.currency)}</td>
                       <td className="px-4 py-3">
-                        {o.periodStart ? formatDate(o.periodStart) : "—"}
+                        {o.periodStart ? formatDate(o.periodStart) : "-"}
                         {o.periodEnd ? ` → ${formatDate(o.periodEnd)}` : ""}
                       </td>
                       <td className="px-4 py-3">

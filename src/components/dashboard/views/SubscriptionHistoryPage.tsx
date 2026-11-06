@@ -87,7 +87,7 @@ export function SubscriptionHistoryPage() {
                     </div>
                   </td>
                   <td className="px-4 py-3 text-muted-foreground">{item.email}</td>
-                  <td className="px-4 py-3">{item.companyName ?? "—"}</td>
+                  <td className="px-4 py-3">{item.companyName ?? "-"}</td>
                   <td className="px-4 py-3 text-muted-foreground">
                     {new Date(item.requestedAt).toLocaleDateString(appLocale())}
                   </td>
@@ -121,7 +121,7 @@ export function SubscriptionHistoryPage() {
                       </span>
                     ) : (
                       <span>
-                        {t("Motif")} : {item.rejectionReason ?? "—"}
+                        {t("Motif")} : {item.rejectionReason ?? "-"}
                         {item.processedBy ? ` · ${t("Par")} ${item.processedBy}` : ""}
                       </span>
                     )}

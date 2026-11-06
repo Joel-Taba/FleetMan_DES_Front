@@ -1,41 +1,48 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
+import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+  Activity,
+  CalendarDays,
+  Car,
+  ChevronRight,
+  Gauge,
+  MessageSquare,
+  Phone,
+  Plus,
+  Route,
+  Truck,
+  Users,
+  Wallet,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { DataGate } from "../DataGate";
 import { LicensePlate } from "../LicensePlate";
+import { SectionCard } from "../DashboardKit";
+import { InfoList, ProfileHero } from "../ProfileHero";
+import { FleetStatusBar, fleetStatusCounts } from "../FleetStatusBar";
 import { useApiQuery } from "@/hooks/use-api-query";
-import {
-  fetchFleet,
-  fetchFleetKpi,
-  fetchFleetKpiHistory,
-} from "@/lib/api/manager";
-import {
-  useManagerDrivers,
-  useManagerTrips,
-  useManagerVehicles,
-} from "@/lib/offline/hooks/useManagerResources";
+import { fetchFleet, fetchFleetKpi, fetchFleetKpiHistory } from "@/lib/api/manager";
+import { useManagerDrivers, useManagerTrips, useManagerVehicles } from "@/lib/offline/hooks/useManagerResources";
 import { useOfflineEntity } from "@/lib/offline/hooks/useOfflineEntity";
-import { driverLabel, mapVehicleStatus, VEHICLE_STATUS_UI, type UiVehicleStatus } from "@/lib/api/mappers/manager";
+import { driverInitials, driverLabel, mapVehicleStatus, vehiclePlateById, VEHICLE_STATUS_UI } from "@/lib/api/mappers/manager";
 import { useLang } from "@/lib/i18n";
 import { codeLabel } from "@/lib/labels";
 import { driverStatusUi } from "@/lib/drivers/status";
 import { appLocale } from "@/lib/i18n-messages";
+import { formatDay } from "@/lib/subscription";
+
+const ACTIVE_TRIP = new Set(["DEPARTED", "ARRIVED", "RETURNING", "IN_PROGRESS"]);
+
+function tripTone(status: string): "default" | "success" | "warning" | "destructive" | "muted" {
+  if (ACTIVE_TRIP.has(status)) return "default";
+  if (status === "COMPLETED" || status === "RETURNED") return "success";
+  if (status === "CANCELLED" || status === "MISSED") return "destructive";
+  return "muted";
+}
 
 export function FleetDetail({ id }: { id: string }) {
   const { t } = useLang();
@@ -50,136 +57,195 @@ export function FleetDetail({ id }: { id: string }) {
   }, [id]);
   const { data: trips } = useManagerTrips();
 
-  const fleetVehicles = vehicles ?? [];
-  const fleetDrivers = drivers ?? [];
-  const fleetTrips = (trips ?? []).filter((tr) => tr.fleetId === id);
-
-  const statusChart = useMemo(() => {
-    const counts: Partial<Record<UiVehicleStatus, number>> = {};
-    fleetVehicles.forEach((v) => {
-      const s = mapVehicleStatus(v.status);
-      counts[s] = (counts[s] ?? 0) + 1;
-    });
-    return (Object.entries(counts) as [UiVehicleStatus, number][]).map(([status, value]) => ({
-      name: t(VEHICLE_STATUS_UI[status].label),
-      value,
-      color: VEHICLE_STATUS_UI[status].color,
-    }));
-  }, [fleetVehicles, t]);
+  const fleetVehicles = useMemo(() => (vehicles ?? []).filter((v) => v.status !== "RETIRED"), [vehicles]);
+  const fleetDrivers = useMemo(() => (drivers ?? []).filter((d) => d.status !== "LEFT"), [drivers]);
+  const fleetTrips = useMemo(
+    () => (trips ?? []).filter((tr) => tr.fleetId === id).sort((a, b) => (b.startDate ?? "").localeCompare(a.startDate ?? "")),
+    [trips, id]
+  );
+  const counts = useMemo(() => fleetStatusCounts(fleetVehicles), [fleetVehicles]);
+  const activeTrips = fleetTrips.filter((tr) => ACTIVE_TRIP.has(tr.status)).length;
+  const availability = fleetVehicles.length ? Math.round((counts.IN_SERVICE / fleetVehicles.length) * 100) : null;
 
   const kpiTrend = useMemo(
     () =>
-      (kpiHistory ?? []).slice(-6).map((snap) => ({
-        label: snap.periodStart?.slice(5, 7) ?? "",
+      [...(kpiHistory ?? [])]
+        .sort((x, y) => (x.periodStart ?? "").localeCompare(y.periodStart ?? ""))
+        .slice(-6)
+        .map((snap) => ({
+        label: snap.periodStart ? new Date(snap.periodStart).toLocaleDateString(appLocale(), { month: "short" }) : "",
         km: snap.totalKm ?? 0,
-        cost: snap.totalFuelCost ?? 0,
       })),
     [kpiHistory]
   );
+  const budget = fleet?.monthlyBudget != null ? `${Number(fleet.monthlyBudget).toLocaleString(appLocale())} XAF` : null;
 
   return (
     <DataGate loading={loading} error={error}>
       {fleet && (
-        <div>
-          <div className="mb-6 rounded-2xl bg-gradient-to-r from-primary to-primary/80 p-6 text-white shadow-dashboard">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-              <div>
-                <h1 className="font-display text-3xl font-bold">{fleet.name}</h1>
-                <p className="mt-2 text-white/80">
-                  {t("Créée le")}{" "}
-                  {fleet.creationDate ? new Date(fleet.creationDate).toLocaleDateString(appLocale()) : "—"}
-                </p>
-                <div className="mt-4 flex flex-wrap gap-4 text-sm">
-                  <span>{fleet.vehicleCount ?? fleetVehicles.length} {t("véhicules")}</span>
-                  <span>{fleetDrivers.length} {t("conducteurs")}</span>
-                  <span>{fleetTrips.length} {t("trajets")}</span>
-                  <Badge variant="success">{t("Actif")}</Badge>
-                </div>
-              </div>
-            </div>
-          </div>
+        <div className="space-y-6">
+          <ProfileHero
+            backHref="/dashboard/manager/fleets"
+            backLabel={t("Retour aux flottes")}
+            media={
+              <span className="flex h-24 w-24 items-center justify-center rounded-2xl bg-card bg-gradient-to-br from-primary/10 to-primary/25 text-primary shadow-lg ring-4 ring-card sm:h-28 sm:w-28">
+                <Truck className="h-11 w-11" />
+              </span>
+            }
+            title={fleet.name}
+            badges={<Badge variant="success">{t("Actif")}</Badge>}
+            subtitle={`${t("Flotte")} · ${t("Créée le")} ${fleet.creationDate ? new Date(fleet.creationDate).toLocaleDateString(appLocale()) : "-"}`}
+            meta={[
+              ...(fleet.phoneNumber ? [{ icon: Phone, text: fleet.phoneNumber }] : []),
+              ...(budget ? [{ icon: Wallet, text: `${budget} / ${t("mois")}` }] : []),
+            ]}
+            actions={
+              <>
+                <Button asChild size="sm">
+                  <Link href="/dashboard/manager/trips/plan"><Plus className="h-4 w-4" /> {t("Planifier un trajet")}</Link>
+                </Button>
+                <Button asChild size="sm" variant="secondary">
+                  <Link href="/dashboard/manager/messages"><MessageSquare className="h-4 w-4" /> {t("Écrire à la flotte")}</Link>
+                </Button>
+              </>
+            }
+            stats={[
+              { icon: Car, label: t("Véhicules en service"), value: fleetVehicles.length },
+              { icon: Users, label: t("Conducteurs"), value: fleetDrivers.length },
+              { icon: Route, label: t("Trajets en cours"), value: activeTrips },
+              { icon: Gauge, label: t("Disponibilité"), value: availability != null ? `${availability} %` : "-" },
+            ]}
+          />
 
-          <Tabs defaultValue="overview">
-            <TabsList>
-              <TabsTrigger value="overview">{t("Vue d'ensemble")}</TabsTrigger>
-              <TabsTrigger value="vehicles">{t("Véhicules")}</TabsTrigger>
-              <TabsTrigger value="drivers">{t("Conducteurs")}</TabsTrigger>
-            </TabsList>
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+            <div className="min-w-0 space-y-6 lg:col-span-2">
+              <SectionCard title={t("État du parc")} description={t("Répartition des véhicules en service par statut.")} icon={Activity}>
+                <FleetStatusBar counts={counts} />
+              </SectionCard>
 
-            <TabsContent value="overview" className="space-y-6">
-              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">{t("Utilisation")}</p><p className="text-2xl font-bold">{kpi?.availabilityRate != null ? `${Number(kpi.availabilityRate).toFixed(0)}%` : "—"}</p></CardContent></Card>
-                <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">{t("Distance (période)")}</p><p className="text-2xl font-bold">{kpi?.totalKm != null ? `${Number(kpi.totalKm).toLocaleString()} km` : "—"}</p></CardContent></Card>
-                <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">{t("Coût/km")}</p><p className="text-2xl font-bold">{kpi?.costPerKm != null ? `${Number(kpi.costPerKm).toFixed(0)} XAF` : "—"}</p></CardContent></Card>
-                <Card><CardContent className="p-4"><p className="text-sm text-muted-foreground">{t("Trajets actifs")}</p><p className="text-2xl font-bold">{fleetTrips.filter((tr) => tr.status === "DEPARTED" || tr.status === "ARRIVED").length}</p></CardContent></Card>
-              </div>
-
-              <div className="grid gap-6 lg:grid-cols-2">
-                <Card>
-                  <CardHeader><CardTitle className="text-base">{t("Répartition des statuts véhicules")}</CardTitle></CardHeader>
-                  <CardContent className="h-[260px]">
-                    {statusChart.length > 0 ? (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <PieChart>
-                          <Pie data={statusChart} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label>
-                            {statusChart.map((entry) => (
-                              <Cell key={entry.name} fill={entry.color} />
-                            ))}
-                          </Pie>
-                          <Tooltip />
-                        </PieChart>
-                      </ResponsiveContainer>
-                    ) : (
-                      <p className="text-sm text-muted-foreground">{t("Aucune donnée.")}</p>
-                    )}
-                  </CardContent>
-                </Card>
-                <Card>
-                  <CardHeader><CardTitle className="text-base">{t("Évolution km & carburant")}</CardTitle></CardHeader>
-                  <CardContent className="h-[260px]">
-                    {kpiTrend.length > 0 ? (
-                      <ResponsiveContainer width="100%" height="100%">
-                        <BarChart data={kpiTrend}>
-                          <CartesianGrid strokeDasharray="3 3" />
-                          <XAxis dataKey="label" />
-                          <YAxis />
-                          <Tooltip />
-                          <Bar dataKey="km" fill="#2696e4" name="Km" />
-                        </BarChart>
-                      </ResponsiveContainer>
-                    ) : (
-                      <p className="text-sm text-muted-foreground">{t("Aucune donnée.")}</p>
-                    )}
-                  </CardContent>
-                </Card>
-              </div>
-            </TabsContent>
-
-            <TabsContent value="vehicles">
-              <div className="space-y-2">
-                {fleetVehicles.map((v) => (
-                  <Link key={v.id} href={`/dashboard/manager/vehicles/${v.id}`} className="flex items-center justify-between rounded-lg border p-3 hover:border-primary/40">
-                    <LicensePlate plate={v.licensePlate} />
-                    <Badge variant={VEHICLE_STATUS_UI[mapVehicleStatus(v.status)].variant}>{t(VEHICLE_STATUS_UI[mapVehicleStatus(v.status)].label)}</Badge>
-                  </Link>
-                ))}
-              </div>
-            </TabsContent>
-
-            <TabsContent value="drivers">
-              <div className="space-y-2">
-                {fleetDrivers.map((d) => (
-                  <Link key={d.userId} href={`/dashboard/manager/drivers/${d.userId}`} className="flex items-center justify-between rounded-lg border p-3 hover:border-primary/40">
-                    <div>
-                      <p className="font-medium">{driverLabel(d)}</p>
-                      <p className="text-xs text-muted-foreground">{t("Permis")} : {d.licenceNumber}</p>
+              <SectionCard title={t("Activité sur 6 mois")} icon={Gauge}>
+                <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  {[
+                    { label: t("Distance (période)"), value: kpi?.totalKm != null ? `${Number(kpi.totalKm).toLocaleString(appLocale())} km` : "-" },
+                    { label: t("Coût/km"), value: kpi?.costPerKm != null ? `${Number(kpi.costPerKm).toFixed(0)} XAF` : "-" },
+                    { label: t("Taux de disponibilité"), value: kpi?.availabilityRate != null ? `${Number(kpi.availabilityRate).toFixed(0)} %` : "-" },
+                  ].map((k) => (
+                    <div key={k.label} className="rounded-xl border border-border/60 bg-muted/30 px-4 py-3">
+                      <p className="text-xs text-muted-foreground">{k.label}</p>
+                      <p className="mt-0.5 font-display text-xl font-bold">{k.value}</p>
                     </div>
-                    <Badge variant={driverStatusUi(d.status).variant}>{t(driverStatusUi(d.status).label)}</Badge>
-                  </Link>
-                ))}
-              </div>
-            </TabsContent>
-          </Tabs>
+                  ))}
+                </div>
+                <div className="h-56">
+                  {kpiTrend.length > 0 ? (
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={kpiTrend} margin={{ top: 4, right: 4, left: -16, bottom: 0 }}>
+                        <CartesianGrid vertical={false} strokeDasharray="3 3" className="stroke-border" />
+                        <XAxis dataKey="label" tickLine={false} axisLine={false} fontSize={12} />
+                        <YAxis tickLine={false} axisLine={false} fontSize={12} />
+                        <Tooltip
+                          cursor={{ fill: "hsl(var(--muted))" }}
+                          formatter={(value) => [`${Number(value).toLocaleString(appLocale())} km`, t("Distance")]}
+                        />
+                        <Bar dataKey="km" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} maxBarSize={36} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  ) : (
+                    <p className="flex h-full items-center justify-center text-sm text-muted-foreground">{t("Pas encore d'historique sur cette période.")}</p>
+                  )}
+                </div>
+              </SectionCard>
+
+              <SectionCard title={t("Véhicules")} icon={Car} flush action={<Link href="/dashboard/manager/vehicles" className="text-sm text-primary hover:underline">{t("Tout voir")}</Link>}>
+                {fleetVehicles.length === 0 ? (
+                  <p className="px-5 py-6 text-sm text-muted-foreground">{t("Aucun véhicule dans cette flotte.")}</p>
+                ) : (
+                  <ul className="divide-y divide-border/60">
+                    {fleetVehicles.map((v) => {
+                      const ui = VEHICLE_STATUS_UI[mapVehicleStatus(v.status)];
+                      return (
+                        <li key={v.id}>
+                          <Link href={`/dashboard/manager/vehicles/${v.id}`} className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-muted/40">
+                            <LicensePlate plate={v.licensePlate} />
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-medium">{[v.brand, v.model].filter(Boolean).join(" ") || "-"}</p>
+                            </div>
+                            <Badge variant={ui.variant}>{t(ui.label)}</Badge>
+                            <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </SectionCard>
+
+              <SectionCard title={t("Conducteurs")} icon={Users} flush action={<Link href="/dashboard/manager/drivers" className="text-sm text-primary hover:underline">{t("Tout voir")}</Link>}>
+                {fleetDrivers.length === 0 ? (
+                  <p className="px-5 py-6 text-sm text-muted-foreground">{t("Aucun conducteur dans cette flotte.")}</p>
+                ) : (
+                  <ul className="divide-y divide-border/60">
+                    {fleetDrivers.map((d) => {
+                      const ui = driverStatusUi(d.status);
+                      const plate = vehiclePlateById(vehicles ?? [], d.assignedVehicleId);
+                      return (
+                        <li key={d.userId}>
+                          <Link href={`/dashboard/manager/drivers/${d.userId}`} className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-muted/40">
+                            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
+                              {driverInitials(d)}
+                            </span>
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-sm font-medium">{driverLabel(d)}</p>
+                              <p className="truncate text-xs text-muted-foreground">{t("Permis")} : {d.licenceNumber}</p>
+                            </div>
+                            {plate && <span className="hidden sm:block"><LicensePlate plate={plate} className="text-xs" /></span>}
+                            {d.onActiveTrip && <Badge>{t("En trajet")}</Badge>}
+                            <Badge variant={ui.variant}>{t(ui.label)}</Badge>
+                            <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </SectionCard>
+            </div>
+
+            <aside className="min-w-0 space-y-6 lg:sticky lg:top-24 lg:self-start">
+              <SectionCard title={t("Informations")} icon={Truck}>
+                <InfoList
+                  items={[
+                    { icon: Truck, label: t("Nom de la flotte"), value: fleet.name },
+                    { icon: Phone, label: t("Téléphone"), value: fleet.phoneNumber ?? "-" },
+                    { icon: Wallet, label: t("Enveloppe mensuelle"), value: budget ?? "-" },
+                    { icon: CalendarDays, label: t("Créée le"), value: fleet.creationDate ? new Date(fleet.creationDate).toLocaleDateString(appLocale()) : "-" },
+                  ]}
+                />
+              </SectionCard>
+
+              <SectionCard title={t("Trajets récents")} icon={Route} flush action={<Link href="/dashboard/manager/trips" className="text-sm text-primary hover:underline">{t("Tout voir")}</Link>}>
+                {fleetTrips.length === 0 ? (
+                  <p className="px-5 py-6 text-sm text-muted-foreground">{t("Aucun trajet pour cette flotte.")}</p>
+                ) : (
+                  <ul className="divide-y divide-border/60">
+                    {fleetTrips.slice(0, 6).map((tr) => (
+                      <li key={tr.id}>
+                        <Link href={`/dashboard/manager/trips/${tr.id}`} className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-muted/40">
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-medium">{tr.destinationLocation ?? tr.tripCode ?? "-"}</p>
+                            <p className="truncate text-xs text-muted-foreground">
+                              {tr.startDate ? formatDay(tr.startDate.slice(0, 10)) : "-"} · {vehiclePlateById(vehicles ?? [], tr.vehicleId) ?? ""}
+                            </p>
+                          </div>
+                          <Badge variant={tripTone(tr.status)}>{codeLabel(tr.status, "tripStatus")}</Badge>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </SectionCard>
+            </aside>
+          </div>
         </div>
       )}
     </DataGate>

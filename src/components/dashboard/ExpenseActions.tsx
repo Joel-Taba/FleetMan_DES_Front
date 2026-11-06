@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tooltip } from "@/components/ui/tooltip";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { apiUploadFile } from "@/lib/api/mock-wrapper";
 import { approveExpense, attachExpenseReceipt, rejectExpense } from "@/lib/api/manager";
 import type { ExpenseResponse } from "@/lib/api/types/manager";
@@ -129,17 +129,17 @@ export function ExpenseActions({ expense, onChanged }: { expense: ExpenseRespons
       {error && <p className="max-w-[16rem] text-right text-xs text-destructive">{error}</p>}
 
       <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="sm:max-w-sm">
           <DialogHeader><DialogTitle>{t("Rejeter la dépense")}</DialogTitle></DialogHeader>
           <div className="space-y-3">
             <Label>{t("Motif de rejet *")}</Label>
             <Input placeholder={t("Justificatif illisible, montant non conforme…")} value={reason} onChange={(e) => setReason(e.target.value)} />
-            <div className="flex justify-end gap-2">
+            <DialogFooter>
               <Button variant="secondary" onClick={() => setRejectOpen(false)}>{t("Annuler")}</Button>
               <Button variant="destructive" disabled={!reason.trim() || busy} onClick={() => void run(() => rejectExpense(expense.id, reason.trim()))}>
                 {t("Rejeter")}
               </Button>
-            </div>
+            </DialogFooter>
           </div>
         </DialogContent>
       </Dialog>

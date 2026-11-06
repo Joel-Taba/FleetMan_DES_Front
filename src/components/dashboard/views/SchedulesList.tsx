@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Plus, Send, Archive, Pencil, Eye } from "lucide-react";
 import { PageHeader } from "../PageHeader";
@@ -10,7 +11,8 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tooltip } from "@/components/ui/tooltip";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   archiveScheduleOfflineAware,
   createScheduleOfflineAware,
@@ -21,6 +23,8 @@ import { ScheduleSyncBadge } from "@/components/offline/EntitySyncBadges";
 import { useLang } from "@/lib/i18n";
 import { codeLabel } from "@/lib/labels";
 import { appLocale } from "@/lib/i18n-messages";
+import { useFleetScope } from "@/lib/fleets/scope";
+import { FleetScopeNotice } from "../FleetScopeSwitcher";
 
 const statusVariant: Record<string, "muted" | "success" | "default" | "outline"> = {
   DRAFT: "muted",
@@ -32,10 +36,18 @@ const statusVariant: Record<string, "muted" | "success" | "default" | "outline">
 export function SchedulesList() {
   const { t } = useLang();
   const { data: schedules, loading, error, refetch } = useManagerSchedules();
+  const { fleetId: scopeFleet } = useFleetScope();
   const { data: fleets } = useManagerFleets();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [actionId, setActionId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const router = useRouter();
+  const tab = useSearchParams().get("tab") === "archived" ? "archived" : "current";
+  const scopedSchedules = schedules.filter((s) => !scopeFleet || s.fleetId === scopeFleet);
+  const archived = scopedSchedules.filter((s) => s.status === "ARCHIVED");
+  const current = scopedSchedules.filter((s) => s.status !== "ARCHIVED");
+  const visible = tab === "archived" ? archived : current;
   const [form, setForm] = useState({
     title: "",
     fleetId: "",
@@ -72,9 +84,12 @@ export function SchedulesList() {
     if (typeof window !== "undefined"
         && !window.confirm(t("Publier ce programme ? Chaque chauffeur concerné sera notifié de ses postes."))) return;
     setActionId(id);
+    setActionError(null);
     try {
       await publishScheduleOfflineAware(id);
       refetch();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : t("Action impossible."));
     } finally {
       setActionId(null);
     }
@@ -82,8 +97,12 @@ export function SchedulesList() {
 
   async function handleArchive(id: string) {
     setActionId(id);
+    setActionError(null);
     try {
       await archiveScheduleOfflineAware(id);
+      refetch();
+    } catch (e) {
+      setActionError(e instanceof Error ? e.message : t("Action impossible."));
       refetch();
     } finally {
       setActionId(null);
@@ -127,15 +146,28 @@ export function SchedulesList() {
                   <Input type="date" value={form.endDate} onChange={(e) => setForm((f) => ({ ...f, endDate: e.target.value }))} required />
                 </div>
               </div>
-              <div className="flex justify-end gap-2">
+              <DialogFooter>
                 <Button type="button" variant="secondary" onClick={() => setDialogOpen(false)}>{t("Annuler")}</Button>
                 <Button type="submit" disabled={submitting}>{submitting ? t("Création…") : t("Créer")}</Button>
-              </div>
+              </DialogFooter>
             </form>
           </DialogContent>
         </Dialog>
       </PageHeader>
-      <DataGate loading={loading} error={error} empty={schedules.length === 0}>
+      <FleetScopeNotice />
+      <Tabs value={tab} onValueChange={(v) => router.replace(`/dashboard/manager/schedules${v === "archived" ? "?tab=archived" : ""}`, { scroll: false })}>
+        <TabsList className="mb-4">
+          <TabsTrigger value="current">{t("En cours et à venir")} ({current.length})</TabsTrigger>
+          <TabsTrigger value="archived">{t("Archivés")} ({archived.length})</TabsTrigger>
+        </TabsList>
+      </Tabs>
+      {actionError && <p className="mb-3 text-sm text-destructive">{actionError}</p>}
+      <DataGate
+        loading={loading}
+        error={error}
+        empty={visible.length === 0}
+        emptyMessage={tab === "archived" ? t("Aucun planning archivé.") : t("Aucun planning en cours ni à venir.")}
+      >
         <div className="overflow-x-auto rounded-xl border bg-card">
           <table className="w-full text-sm">
             <thead className="border-b bg-muted/50 text-left [&_th]:px-4 [&_th]:py-3 [&_th]:font-medium">
@@ -148,7 +180,7 @@ export function SchedulesList() {
               </tr>
             </thead>
             <tbody>
-              {schedules.map((s) => (
+              {visible.map((s) => (
                 <tr key={s.id} className="border-t">
                   <td className="px-4 py-3 font-medium">
                     <Link href={`/dashboard/manager/schedules/${s.id}`} className="hover:text-primary">
@@ -157,10 +189,23 @@ export function SchedulesList() {
                     </Link>
                   </td>
                   <td className="px-4 py-3">
-                    {new Date(s.startDate).toLocaleDateString(appLocale())} — {new Date(s.endDate).toLocaleDateString(appLocale())}
+                    {new Date(s.startDate).toLocaleDateString(appLocale())} → {new Date(s.endDate).toLocaleDateString(appLocale())}
                   </td>
                   <td className="px-4 py-3">
                     <Badge variant={statusVariant[s.status] ?? "outline"}>{codeLabel(s.status)}</Badge>
+                    {s.status === "PUBLISHED" && (s.upcomingShifts ?? 0) > 0 && (
+                      <Badge
+                        variant={(s.acknowledgedShifts ?? 0) >= (s.upcomingShifts ?? 0) ? "success" : "warning"}
+                        className="ml-1.5"
+                        title={
+                          s.changedUnacknowledged
+                            ? `${s.changedUnacknowledged} ${t("poste(s) modifié(s) après publication")} · ${t("Non lu")}`
+                            : t("Accusés de réception")
+                        }
+                      >
+                        {s.acknowledgedShifts ?? 0}/{s.upcomingShifts} {t("lus")}
+                      </Badge>
+                    )}
                   </td>
                   <td className="px-4 py-3">{codeLabel(s.periodType)}</td>
                   <td className="px-4 py-3">

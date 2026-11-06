@@ -24,6 +24,7 @@ import {
 } from "@/lib/api/manager";
 import type { KpiSnapshot } from "@/lib/api/types/manager";
 import { useLang } from "@/lib/i18n";
+import { useFleetScope } from "@/lib/fleets/scope";
 
 type PeriodType = "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY";
 type ScopeType = "fleet" | "vehicle";
@@ -90,7 +91,8 @@ export function KpisReports() {
   const initialRange = defaultRange();
 
   const [scope, setScope] = useState<ScopeType>("fleet");
-  const [fleetId, setFleetId] = useState<string>("all");
+  const { fleetId: scopeFleet } = useFleetScope();
+  const [fleetId, setFleetId] = useState<string>(scopeFleet ?? "all");
   const [vehicleId, setVehicleId] = useState<string>("");
   const [period, setPeriod] = useState<PeriodType>("MONTHLY");
   const [dateFrom, setDateFrom] = useState(initialRange.from);
@@ -320,11 +322,11 @@ export function KpisReports() {
           <CardContent className="grid gap-4 sm:grid-cols-3 text-sm">
             <div>
               <p className="text-muted-foreground">{t("Trajets (dernière période)")}</p>
-              <p className="text-xl font-bold">{latest?.totalTrips ?? "—"}</p>
+              <p className="text-xl font-bold">{latest?.totalTrips ?? "-"}</p>
             </div>
             <div>
               <p className="text-muted-foreground">{t("Incidents ouverts")}</p>
-              <p className="text-xl font-bold">{managerKpis?.openIncidents ?? "—"}</p>
+              <p className="text-xl font-bold">{managerKpis?.openIncidents ?? "-"}</p>
             </div>
             <div>
               <p className="text-muted-foreground">{t("Points d'historique")}</p>

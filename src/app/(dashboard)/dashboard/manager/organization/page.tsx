@@ -1,7 +1,7 @@
-import { OrganizationPage } from "@/components/dashboard/views/OrganizationPage";
+import { CompanyOrganization } from "@/components/dashboard/views/CompanyOrganization";
 
-export const metadata = { title: "Organization — FleetMan" };
+export const metadata = { title: "Organization | FleetMan" };
 
 export default function Page() {
-  return <OrganizationPage />;
+  return <CompanyOrganization readOnly />;
 }

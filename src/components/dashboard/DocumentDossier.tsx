@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Archive, Check, FileClock, Pencil, RefreshCw, Upload, X } from "lucide-react";
+import { Archive, BellRing, Check, FileClock, Pencil, RefreshCw, Upload, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,8 +14,10 @@ import {
   fetchDocumentHistory,
   fetchTargetDocuments,
   rejectDocument,
+  requestPersonDocument,
   type DocumentTargetKind,
 } from "@/lib/api/manager";
+import { useRefetchOnFocus } from "@/lib/workforce/useRefetchOnFocus";
 import type { DriverDocumentResponse } from "@/lib/api/types/manager";
 import { openSecureFile } from "@/lib/files/secure-file";
 import { useLang } from "@/lib/i18n";
@@ -56,7 +58,7 @@ function toPreview(d: DriverDocumentResponse): DocumentPreview {
 }
 
 function shortDate(value?: string | null) {
-  return value ? new Date(value).toLocaleDateString() : "—";
+  return value ? new Date(value).toLocaleDateString() : "-";
 }
 
 /**
@@ -82,6 +84,10 @@ export function DocumentDossier({
   const [history, setHistory] = useState<DriverDocumentResponse[] | null>(null);
   const [editDoc, setEditDoc] = useState<DriverDocumentResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  // Dépôt ou décision de l'autre rôle pendant que la page reste ouverte.
+  useRefetchOnFocus(refetchChecklist, refetchDocs);
+  const canRequest = canReview && (kind === "driver" || kind === "manager");
 
   const docs = page?.content ?? [];
   const waiting = docs.filter((d) => d.reviewStatus === "PENDING" || d.reviewStatus === "REJECTED");
@@ -113,6 +119,20 @@ export function DocumentDossier({
       return;
     }
     void act(() => rejectDocument(d.id, reason.trim()));
+  }
+
+  async function requestPiece(docType: string) {
+    const message = window.prompt(t("Message pour la personne (facultatif)"));
+    if (message === null) return;
+    setError(null);
+    setInfo(null);
+    try {
+      await requestPersonDocument(kind === "manager" ? "manager" : "driver", targetId, docType, message.trim() || null);
+      setInfo(t("Demande envoyée : la personne est notifiée."));
+      refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : t("Action impossible."));
+    }
   }
 
   function archive(d: DriverDocumentResponse) {
@@ -147,7 +167,7 @@ export function DocumentDossier({
             </p>
           )}
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="outline" className="gap-2" onClick={() => void openHistory()}>
             <FileClock className="h-4 w-4" /> {t("Historique")}
           </Button>
@@ -156,6 +176,7 @@ export function DocumentDossier({
       </CardHeader>
       <CardContent className="space-y-6">
         {error ? <p className="text-sm text-destructive">{error}</p> : null}
+        {info ? <p className="text-sm text-success">{info}</p> : null}
 
         <div className="overflow-x-auto rounded-lg border">
           <table className="w-full text-sm">
@@ -165,7 +186,7 @@ export function DocumentDossier({
                 <th className="px-3 py-2">{t("Exigence")}</th>
                 <th className="px-3 py-2">{t("État")}</th>
                 <th className="px-3 py-2">{t("Expiration")}</th>
-                {canSubmit && <th className="px-3 py-2 text-right">{t("Actions")}</th>}
+                {(canSubmit || canRequest) && <th className="px-3 py-2 text-right">{t("Actions")}</th>}
               </tr>
             </thead>
             <tbody>
@@ -180,11 +201,23 @@ export function DocumentDossier({
                     {item.renewalPending && (
                       <span className="ml-2 text-xs text-muted-foreground">{t("Renouvellement à contrôler")}</span>
                     )}
+                    {item.requestedAt && (
+                      <span className="mt-1 flex items-center gap-1 text-xs text-warning" title={item.requestMessage ?? undefined}>
+                        <BellRing className="h-3 w-3" />
+                        {t("Demandée le")} {shortDate(item.requestedAt)}
+                        {item.requestMessage ? ` : ${item.requestMessage}` : ""}
+                      </span>
+                    )}
                   </td>
                   <td className="px-3 py-2 whitespace-nowrap">{shortDate(item.expiryDate)}</td>
-                  {canSubmit && (
+                  {(canSubmit || canRequest) && (
                     <td className="px-3 py-2 text-right">
-                      {item.state !== "PENDING" && !item.renewalPending && (
+                      {canRequest && ["MISSING", "REJECTED", "EXPIRED", "EXPIRING"].includes(item.state) && !item.renewalPending && (
+                        <Button size="sm" variant="ghost" className="gap-1" onClick={() => void requestPiece(item.docType)}>
+                          <BellRing className="h-3.5 w-3.5" /> {item.requestedAt ? t("Relancer") : t("Demander")}
+                        </Button>
+                      )}
+                      {canSubmit && item.state !== "PENDING" && !item.renewalPending && (
                         <DocumentUploadDialog
                           entityKind={kind}
                           entityId={targetId}
@@ -212,7 +245,7 @@ export function DocumentDossier({
         {waiting.length > 0 && (
           <section className="space-y-3">
             <h3 className="text-sm font-semibold">{t("Dépôts à traiter")}</h3>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {waiting.map((d) => (
                 <div key={d.id} className="space-y-2">
                   <DocumentPreviewCard doc={toPreview(d)} readOnly />
@@ -255,7 +288,7 @@ export function DocumentDossier({
         {inForce.length > 0 && (
           <section className="space-y-3">
             <h3 className="text-sm font-semibold">{t("Pièces en vigueur")}</h3>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {inForce.map((d) => (
                 <div key={d.id} className="space-y-2">
                   <DocumentPreviewCard doc={toPreview(d)} readOnly />

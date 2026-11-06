@@ -2,7 +2,7 @@
 
 import { localDay } from "@/lib/dates";
 import { BudgetTrackingPanel } from "../BudgetTrackingPanel";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   BarChart3, Wallet, Plus, TrendingUp, TrendingDown, AlertTriangle,
   CheckCircle2, XCircle, Clock, RefreshCw,
@@ -17,8 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger,
-} from "@/components/ui/dialog";
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { useApiQuery } from "@/hooks/use-api-query";
 import { fetchExpenseSummary, MANUAL_EXPENSE_TYPES } from "@/lib/api/manager";
@@ -43,6 +42,8 @@ import type {
 import { parseDecimalInput, validateDecimalInput } from "@/lib/numeric-input";
 import { useLang } from "@/lib/i18n";
 import { appLocale } from "@/lib/i18n-messages";
+import { useFleetScope } from "@/lib/fleets/scope";
+import { FleetScopeNotice } from "../FleetScopeSwitcher";
 
 // ── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -122,7 +123,7 @@ function BudgetCard({
         <div className="flex items-start justify-between gap-2">
           <div className="flex-1 min-w-0">
             <p className="font-semibold truncate">
-              {budget.scope === "FLEET" ? t("Enveloppe de la flotte") : t("Véhicule")} — {entityName}
+              {budget.scope === "FLEET" ? t("Enveloppe de la flotte") : t("Véhicule")} · {entityName}
               <BudgetSyncBadge entityId={budget.id} />
             </p>
             <p className="text-xs text-muted-foreground mt-0.5">
@@ -214,7 +215,7 @@ function CreateBudgetDialog({
       <DialogTrigger asChild>
         <Button><Plus className="h-4 w-4 mr-1" />{t("Budget de véhicule")}</Button>
       </DialogTrigger>
-      <DialogContent className="max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>{t("Budget mensuel d'un véhicule")}</DialogTitle></DialogHeader>
         <form className="space-y-4" onSubmit={handleSubmit}>
           <p className="text-xs text-muted-foreground">
@@ -249,10 +250,10 @@ function CreateBudgetDialog({
           </div>
 
           {error && <p className="text-sm text-red-500">{error}</p>}
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button type="button" variant="secondary" onClick={() => setOpen(false)}>{t("Annuler")}</Button>
             <Button type="submit" disabled={loading}>{loading ? t("Création…") : t("Créer")}</Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -313,7 +314,7 @@ function CreateExpenseDialog({
       <DialogTrigger asChild>
         <Button variant="secondary"><Plus className="h-4 w-4 mr-1" />{t("Nouvelle dépense")}</Button>
       </DialogTrigger>
-      <DialogContent className="max-w-md">
+      <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>{t("Enregistrer une dépense manuelle")}</DialogTitle></DialogHeader>
         <form className="space-y-4" onSubmit={handleSubmit}>
           <div className="space-y-2">
@@ -363,10 +364,10 @@ function CreateExpenseDialog({
           </div>
 
           {error && <p className="text-sm text-red-500">{error}</p>}
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button type="button" variant="secondary" onClick={() => setOpen(false)}>{t("Annuler")}</Button>
             <Button type="submit" disabled={loading}>{loading ? t("Enregistrement…") : t("Enregistrer")}</Button>
-          </div>
+          </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
@@ -465,10 +466,10 @@ function ExpensesTab({
                     </span>
                   </td>
                   <td className="px-4 py-3 font-mono text-xs">
-                    {exp.vehicleRegistration ?? "—"}
+                    {exp.vehicleRegistration ?? "-"}
                   </td>
                   <td className="px-4 py-3 text-muted-foreground max-w-[200px] truncate">
-                    {exp.description ?? "—"}
+                    {exp.description ?? "-"}
                   </td>
                   <td className="px-4 py-3 text-right font-semibold">
                     {fmt(exp.amount)}
@@ -515,6 +516,12 @@ function ExpensesTab({
 
 export function BudgetPage() {
   const { t } = useLang();
+  // Onglet ouvert depuis une notification (?tab=expenses) : lu côté client, sans Suspense.
+  const [tab, setTab] = useState("budgets");
+  useEffect(() => {
+    const requested = new URLSearchParams(window.location.search).get("tab");
+    if (requested === "expenses" || requested === "tracking" || requested === "budgets") setTab(requested);
+  }, []);
   const { data: budgets, loading: bLoading, error: bError, refetch: reBudgets } =
     useManagerBudgets();
   const { data: expenses, loading: eLoading, error: eError, refetch: reExpenses } =
@@ -522,6 +529,7 @@ export function BudgetPage() {
   const { data: summary } = useApiQuery(fetchExpenseSummary, []);
   const { data: fleets } = useManagerFleets();
   const { data: vehicles } = useManagerVehicles();
+  const { fleetId: scopeFleet } = useFleetScope();
 
   // Map id → name pour affichage dans les cartes budget
   const fleetMap = useMemo(() => {
@@ -529,6 +537,25 @@ export function BudgetPage() {
     (fleets ?? []).forEach(f => m.set(f.id, f.name));
     return m;
   }, [fleets]);
+
+  // Flotte de travail : enveloppes de la flotte, budgets de ses véhicules, dépenses de la flotte.
+  const scoped = useMemo(() => {
+    const fleetOfVehicle = new Map((vehicles ?? []).map((v) => [v.id, v.fleetId] as const));
+    const inScope = (fleetId: string | null | undefined) => !scopeFleet || fleetId === scopeFleet;
+    const scopedBudgets = (budgets ?? []).filter((b) => inScope(b.scope === "FLEET" ? b.entityId : fleetOfVehicle.get(b.entityId)));
+    const scopedExpenses = (expenses ?? []).filter((e) => inScope(e.fleetId));
+    return { budgets: scopedBudgets, expenses: scopedExpenses };
+  }, [budgets, expenses, vehicles, scopeFleet]);
+  const shownSummary = useMemo(() => {
+    if (!scopeFleet || !summary) return summary;
+    const approved = scoped.expenses.filter((e) => e.status === "APPROVED");
+    const sum = (type: string) => approved.filter((e) => e.expenseType === type).reduce((s, e) => s + e.amount, 0);
+    return {
+      ...summary,
+      fuel: sum("FUEL"), maintenance: sum("MAINTENANCE"), incident: sum("INCIDENT"), fine: sum("FINE"), toll: sum("TOLL"), other: sum("OTHER"),
+      total: approved.reduce((s, e) => s + e.amount, 0),
+    };
+  }, [scopeFleet, summary, scoped.expenses]);
 
   const vehicleMap = useMemo(() => {
     const m = new Map<string, string>();
@@ -555,12 +582,12 @@ export function BudgetPage() {
   // Mois en cours, enveloppes de flotte seules : les budgets de véhicules en sont une répartition,
   // les additionner comptait deux fois le même argent.
   const thisMonth = localDay().slice(0, 7);
-  const monthBudgets = (budgets ?? []).filter(b => b.budgetMonth.slice(0, 7) === thisMonth);
+  const monthBudgets = scoped.budgets.filter(b => b.budgetMonth.slice(0, 7) === thisMonth);
   const envelopes = monthBudgets.filter(b => b.scope === "FLEET");
   const totalBudget = envelopes.reduce((s, b) => s + b.amount, 0);
   const totalConsumed = envelopes.reduce((s, b) => s + b.consumed, 0);
   const exceeded = monthBudgets.filter(b => b.exceeded).length;
-  const pendingExpenses = (expenses ?? []).filter(e => e.status === "PENDING").length;
+  const pendingExpenses = scoped.expenses.filter(e => e.status === "PENDING").length;
 
   return (
     <div className="space-y-6">
@@ -574,6 +601,7 @@ export function BudgetPage() {
           />
         </div>
       </PageHeader>
+      <FleetScopeNotice />
 
       {/* KPIs synthèse */}
       <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
@@ -624,7 +652,7 @@ export function BudgetPage() {
       </div>
 
       {/* Récapitulatif dépenses par type */}
-      {summary && (
+      {shownSummary && (
         <Card>
           <CardHeader className="pb-2">
             <CardTitle className="text-base flex items-center gap-2">
@@ -634,12 +662,12 @@ export function BudgetPage() {
           <CardContent>
             <div className="grid grid-cols-3 sm:grid-cols-6 gap-4">
               {([
-                ["FUEL", summary.fuel],
-                ["MAINTENANCE", summary.maintenance],
-                ["INCIDENT", summary.incident],
-                ["FINE", summary.fine],
-                ["TOLL", summary.toll],
-                ["OTHER", summary.other],
+                ["FUEL", shownSummary.fuel],
+                ["MAINTENANCE", shownSummary.maintenance],
+                ["INCIDENT", shownSummary.incident],
+                ["FINE", shownSummary.fine],
+                ["TOLL", shownSummary.toll],
+                ["OTHER", shownSummary.other],
               ] as [ExpenseType, number][]).map(([type, val]) => (
                 <div key={type} className="text-center">
                   <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${EXPENSE_TYPE_COLORS[type]}`}>
@@ -651,22 +679,22 @@ export function BudgetPage() {
             </div>
             <div className="mt-3 pt-3 border-t flex justify-between items-center">
               <span className="text-sm text-muted-foreground">{t("Total dépenses approuvées")}</span>
-              <span className="font-bold text-base">{fmt(summary.total)}</span>
+              <span className="font-bold text-base">{fmt(shownSummary.total)}</span>
             </div>
           </CardContent>
         </Card>
       )}
 
       {/* Onglets Budgets / Dépenses */}
-      <Tabs defaultValue="budgets">
+      <Tabs value={tab} onValueChange={setTab}>
         <TabsList className="h-auto flex-wrap">
           <TabsTrigger value="tracking" className="flex items-center gap-1.5">
             <BarChart3 className="h-4 w-4" /> {t("Suivi")}
           </TabsTrigger>
           <TabsTrigger value="budgets" className="flex items-center gap-1.5">
             <Wallet className="h-4 w-4" /> {t("Budgets")}
-            {(budgets ?? []).length > 0 && (
-              <span className="ml-1 rounded-full bg-muted px-1.5 text-xs">{(budgets ?? []).length}</span>
+            {scoped.budgets.length > 0 && (
+              <span className="ml-1 rounded-full bg-muted px-1.5 text-xs">{scoped.budgets.length}</span>
             )}
           </TabsTrigger>
           <TabsTrigger value="expenses" className="flex items-center gap-1.5">
@@ -682,9 +710,9 @@ export function BudgetPage() {
         </TabsContent>
 
         <TabsContent value="budgets" className="mt-4">
-          <DataGate loading={bLoading} error={bError} empty={(budgets ?? []).length === 0}>
+          <DataGate loading={bLoading} error={bError} empty={scoped.budgets.length === 0}>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {(budgets ?? []).map(b => (
+              {scoped.budgets.map(b => (
                 <BudgetCard
                   key={b.id}
                   budget={b}
@@ -703,7 +731,7 @@ export function BudgetPage() {
 
         <TabsContent value="expenses" className="mt-4">
           <ExpensesTab
-            expenses={expenses ?? []}
+            expenses={scoped.expenses}
             loading={eLoading}
             error={eError}
             vehicles={vehicleList}

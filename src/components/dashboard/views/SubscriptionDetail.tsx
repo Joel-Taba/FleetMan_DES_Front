@@ -22,7 +22,7 @@ import { DocumentsGrid, type DocumentPreview } from "../DocumentPreviewCard";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -221,11 +221,11 @@ export function SubscriptionDetail({ id }: { id: string }) {
                   </div>
                   <div className="flex items-center gap-2">
                     <Phone className="h-4 w-4 text-muted-foreground" />
-                    <span>{sub.phone ?? "—"}</span>
+                    <span>{sub.phone ?? "-"}</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Building2 className="h-4 w-4 text-muted-foreground" />
-                    <span>{sub.companyName ?? "—"}</span>
+                    <span>{sub.companyName ?? "-"}</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <User className="h-4 w-4 text-muted-foreground" />
@@ -286,7 +286,7 @@ export function SubscriptionDetail({ id }: { id: string }) {
       </DataGate>
 
       <Dialog open={approveOpen} onOpenChange={(o) => !o && setApproveOpen(false)}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-success">
               <CheckCircle className="h-5 w-5" />
@@ -303,17 +303,17 @@ export function SubscriptionDetail({ id }: { id: string }) {
             onPlanChange={setSelectedPlan}
             onCycleChange={setSelectedCycle}
           />
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button variant="secondary" onClick={() => setApproveOpen(false)}>{t("Annuler")}</Button>
             <Button className="bg-success text-white hover:bg-success/90" onClick={handleApprove} disabled={submitting}>
               {submitting ? t("Approbation…") : t("Confirmer l'approbation")}
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 
       <Dialog open={rejectOpen} onOpenChange={(o) => !o && setRejectOpen(false)}>
-        <DialogContent className="max-w-lg">
+        <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-destructive">
               <Mail className="h-5 w-5" />
@@ -339,12 +339,12 @@ export function SubscriptionDetail({ id }: { id: string }) {
               />
             </div>
           </div>
-          <div className="flex justify-end gap-2">
+          <DialogFooter>
             <Button variant="secondary" onClick={() => setRejectOpen(false)}>{t("Annuler")}</Button>
             <Button variant="destructive" onClick={handleReject} disabled={submitting || !rejectMessage.trim()}>
               {submitting ? t("Envoi…") : t("Envoyer l'email et rejeter")}
             </Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
 

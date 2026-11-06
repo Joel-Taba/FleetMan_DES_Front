@@ -11,8 +11,8 @@ import { openSecureFile } from "@/lib/files/secure-file";
 import { useLang } from "@/lib/i18n";
 import { codeLabel } from "@/lib/labels";
 
-const money = (v: number | null | undefined) => (v == null ? "—" : `${Number(v).toLocaleString()} XAF`);
-const when = (v: string | null | undefined) => (v ? v.replace("T", " ").slice(0, 16) : "—");
+const money = (v: number | null | undefined) => (v == null ? "-" : `${Number(v).toLocaleString()} XAF`);
+const when = (v: string | null | undefined) => (v ? v.replace("T", " ").slice(0, 16) : "-");
 
 const EVENT_LABEL: Record<string, string> = {
   CREATED: "Budget créé",
@@ -53,7 +53,7 @@ function OpenList({ title, items, reason }: { title: string; items: BudgetLedger
         {items.map((x) => (
           <li key={x.id} className="flex flex-wrap justify-between gap-2 border-b pb-1">
             <span>
-              {codeLabel(x.type)} · {x.vehiclePlate ?? "—"} · {x.driverName ?? x.submittedBy ?? "—"} · {when(x.date)}
+              {codeLabel(x.type)} · {x.vehiclePlate ?? "-"} · {x.driverName ?? x.submittedBy ?? "-"} · {when(x.date)}
               {reason && x.rejectionReason ? <span className="block text-xs text-muted-foreground">{t("Motif")} : {x.rejectionReason}</span> : null}
             </span>
             <span className="font-medium">{money(x.amount)}</span>
@@ -152,7 +152,7 @@ export function BudgetLedgerDialog({ budgetId, onClose }: { budgetId: string | n
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FileText className="h-5 w-5 text-primary" aria-hidden="true" />
-            {t("Grand livre")}{ledger ? ` — ${ledger.entityName ?? ""} (${ledger.month.slice(0, 7)})` : ""}
+            {t("Grand livre")}{ledger ? ` · ${ledger.entityName ?? ""} (${ledger.month.slice(0, 7)})` : ""}
           </DialogTitle>
           {ledger && (
             <DialogDescription>
