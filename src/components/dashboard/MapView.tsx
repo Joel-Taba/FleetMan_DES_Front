@@ -19,4 +19,4 @@ export const MapView = dynamic(
   }
 );
 
-export type { LatLng, MapPoint, MapZone } from "./LeafletMap";
+export type { LatLng, MapPoint, MapZone, LiveLayer, LiveVehicleMarker } from "./LeafletMap";

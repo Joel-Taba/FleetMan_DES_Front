@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { PickableMapView } from "./PickableMapView";
 import {
   DEFAULT_MAP_CENTER,
+  hasCoordinates,
   formatCoordsLabel,
   reverseGeocode,
   searchPlaces,
@@ -116,7 +117,7 @@ export function LocationPicker({
     [pickPlace]
   );
 
-  const mapPosition: LatLng | null = value
+  const mapPosition: LatLng | null = value && hasCoordinates(value.lat, value.lng)
     ? [value.lat, value.lng]
     : null;
 
@@ -135,7 +136,7 @@ export function LocationPicker({
         <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/10 px-3 py-2 text-xs text-warning">
           <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>
-            {t("Autocomplétion indisponible — saisissez le lieu manuellement ou cliquez sur la carte.")}
+            {t("Autocomplétion indisponible : saisissez le lieu manuellement ou cliquez sur la carte.")}
           </span>
         </div>
       )}

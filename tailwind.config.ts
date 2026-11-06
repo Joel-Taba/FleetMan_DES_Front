@@ -1,6 +1,8 @@
 import type { Config } from "tailwindcss";
 
 const config: Config = {
+  // Thème sombre piloté par la classe « dark » sur <html> (voir src/lib/theme.tsx).
+  darkMode: "class",
   content: [
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",
@@ -35,7 +37,8 @@ const config: Config = {
         destructive: "hsl(var(--destructive))",
         "fleet-dark": "#1a2b3c",
         "fleet-primary": "#2696e4",
-        "fleet-cream": "#f7f5f0",
+        // Fond crème en clair (#f7f5f0), marine profond en sombre : voir --fleet-cream dans globals.css.
+        "fleet-cream": "rgb(var(--fleet-cream) / <alpha-value>)",
         "fleet-neutral": "#6B7280",
       },
       fontFamily: {
@@ -56,11 +59,24 @@ const config: Config = {
       animation: {
         "fade-in-up": "fadeInUp 700ms ease-out forwards",
         "pulse-glow": "pulseGlow 2s ease-in-out infinite",
+        "overlay-in": "overlayIn 180ms ease-out",
+        "dialog-in": "dialogIn 200ms cubic-bezier(0.16, 1, 0.3, 1)",
+        "sheet-in": "sheetIn 260ms cubic-bezier(0.16, 1, 0.3, 1)",
       },
       keyframes: {
         fadeInUp: {
           from: { opacity: "0", transform: "translateY(20px)" },
           to: { opacity: "1", transform: "translateY(0)" },
+        },
+        // Propriétés individuelles scale / translate : elles s'ajoutent au transform de centrage.
+        overlayIn: { from: { opacity: "0" }, to: { opacity: "1" } },
+        dialogIn: {
+          from: { opacity: "0", scale: "0.96" },
+          to: { opacity: "1", scale: "1" },
+        },
+        sheetIn: {
+          from: { opacity: "0", translate: "0 48px" },
+          to: { opacity: "1", translate: "0 0" },
         },
         pulseGlow: {
           "0%, 100%": { boxShadow: "0 0 0 0 rgba(38, 150, 228, 0.4)" },

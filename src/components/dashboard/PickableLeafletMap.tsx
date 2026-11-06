@@ -2,7 +2,8 @@
 
 import { useEffect, useRef } from "react";
 import "leaflet/dist/leaflet.css";
-import type { Map as LeafletMapInstance, CircleMarker } from "leaflet";
+import type { Map as LeafletMapInstance, Marker } from "leaflet";
+import { MAP_TILES, markerHtml } from "@/lib/map-tiles";
 import type { LatLng } from "./LeafletMap";
 
 type PickableLeafletMapProps = {
@@ -25,7 +26,7 @@ export function PickableLeafletMap({
 }: PickableLeafletMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<LeafletMapInstance | null>(null);
-  const markerRef = useRef<CircleMarker | null>(null);
+  const markerRef = useRef<Marker | null>(null);
   const onPickRef = useRef(onPick);
   onPickRef.current = onPick;
 
@@ -42,13 +43,13 @@ export function PickableLeafletMap({
         zoom,
         scrollWheelZoom: true,
         attributionControl: true,
+        zoomControl: false,
       });
       mapRef.current = map;
+      L.control.zoom({ position: "bottomright" }).addTo(map);
+      map.attributionControl.setPrefix(false);
 
-      L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        maxZoom: 19,
-        attribution: "&copy; OpenStreetMap",
-      }).addTo(map);
+      L.tileLayer(MAP_TILES.url, MAP_TILES.options).addTo(map);
 
       map.on("click", (e) => {
         onPickRef.current(e.latlng.lat, e.latlng.lng);
@@ -79,12 +80,8 @@ export function PickableLeafletMap({
       }
 
       if (position) {
-        const marker = L.circleMarker(position, {
-          radius: 10,
-          color: "#ffffff",
-          weight: 3,
-          fillColor: "#10B981",
-          fillOpacity: 1,
+        const marker = L.marker(position, {
+          icon: L.divIcon({ className: "", html: markerHtml("pick", "#2696e4"), iconSize: [22, 22], iconAnchor: [11, 26] }),
         }).addTo(map);
         markerRef.current = marker;
         map.setView(position, Math.max(map.getZoom(), 14), { animate: true });

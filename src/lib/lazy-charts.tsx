@@ -35,12 +35,12 @@ export const VehicleBarChart = dynamic(
   { ssr: false, loading: () => <ChartSkeleton height={260} /> }
 );
 
-export const FleetHealthGauge = dynamic(
+export const CostTrendChart = dynamic(
   () =>
-    import("@/components/dashboard/charts/FleetHealthGauge").then((m) => ({
-      default: m.FleetHealthGauge,
+    import("@/components/dashboard/charts/CostTrendChart").then((m) => ({
+      default: m.CostTrendChart,
     })),
-  { ssr: false, loading: () => <ChartSkeleton height={360} /> }
+  { ssr: false, loading: () => <ChartSkeleton height={220} /> }
 );
 
 export const KpiDistanceCostChart = dynamic<{ data?: KpiTrendPoint[] }>(

@@ -22,7 +22,7 @@ const buttonVariants = cva(
         authOutline:
           "border border-border bg-background text-foreground hover:bg-muted",
         authWhite:
-          "bg-white text-foreground shadow-sm hover:bg-primary hover:text-white",
+          "bg-white text-foreground shadow-sm hover:bg-primary hover:text-white dark:bg-muted",
       },
       size: {
         default: "h-11 px-6 py-2",

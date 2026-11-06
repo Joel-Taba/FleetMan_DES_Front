@@ -1,10 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import { AppProviders } from "./providers";
 import { DevServiceWorkerCleanup } from "@/components/DevServiceWorkerCleanup";
+import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "FleetMan — Vehicle fleet management",
+  title: "FleetMan | Vehicle fleet management",
   description:
     "Fleet management solution for transport companies in Africa",
   applicationName: "FleetMan",
@@ -24,7 +25,10 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#1e3a5f",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#1e3a5f" },
+    { media: "(prefers-color-scheme: dark)", color: "#0f1620" },
+  ],
 };
 
 export default function RootLayout({
@@ -34,6 +38,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" translate="no" className="notranslate" suppressHydrationWarning>
+      <head>
+        {/* Pose la classe « dark » avant la première peinture (pas de flash du mauvais thème). */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="min-h-screen font-sans antialiased">
         <DevServiceWorkerCleanup />
         <AppProviders>{children}</AppProviders>
