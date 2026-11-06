@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PublicPageShell, LegalSection } from "@/components/fleetman/PublicPageShell";
 
 export const metadata: Metadata = {
-  title: "Mentions légales — FleetMan",
+  title: "Mentions légales | FleetMan",
 };
 
 export default function MentionsLegalesPage() {
@@ -14,11 +14,11 @@ export default function MentionsLegalesPage() {
     >
       <LegalSection heading="Éditeur">
         <p>
-          FleetMan — Solution de gestion de flotte.
+          FleetMan, solution de gestion de flotte.
           <br />
           Yaoundé, Cameroun.
           <br />
-          Email : contact@fleetman.cm — Téléphone : +237 6XX XX XX XX
+          Email : contact@fleetman.cm · Téléphone : +237 6XX XX XX XX
         </p>
       </LegalSection>
       <LegalSection heading="Directeur de la publication">

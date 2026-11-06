@@ -2,10 +2,10 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "FleetMan — Fleet management",
+    name: "FleetMan | Fleet management",
     short_name: "FleetMan",
     description:
-      "Fleet management solution for transport companies — offline mode available.",
+      "Fleet management solution for transport companies, with an offline mode.",
     start_url: "/dashboard",
     display: "standalone",
     background_color: "#f8f6f1",

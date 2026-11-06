@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PublicPageShell, LegalSection } from "@/components/fleetman/PublicPageShell";
 
 export const metadata: Metadata = {
-  title: "Conditions générales d'utilisation — FleetMan",
+  title: "Conditions générales d'utilisation | FleetMan",
 };
 
 export default function ConditionsGeneralesPage() {

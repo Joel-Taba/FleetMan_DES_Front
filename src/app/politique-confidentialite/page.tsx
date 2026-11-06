@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { PublicPageShell, LegalSection } from "@/components/fleetman/PublicPageShell";
 
 export const metadata: Metadata = {
-  title: "Politique de confidentialité — FleetMan",
+  title: "Politique de confidentialité | FleetMan",
 };
 
 export default function PolitiqueConfidentialitePage() {

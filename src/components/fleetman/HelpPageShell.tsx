@@ -9,6 +9,8 @@ type HelpPageShellProps = {
   title: string;
   subtitle?: string;
   updatedAt?: string;
+  /** Contenu pleine largeur qui porte son propre en-tête (centre d'aide). */
+  bare?: boolean;
   children: React.ReactNode;
 };
 
@@ -19,6 +21,7 @@ export function HelpPageShell({
   title,
   subtitle,
   updatedAt,
+  bare = false,
   children,
 }: HelpPageShellProps) {
   const { t } = useLang();
@@ -27,7 +30,7 @@ export function HelpPageShell({
   return (
     <main className="min-h-screen bg-fleet-cream">
       {/* Header simple avec bouton retour */}
-      <header className="sticky top-0 z-40 w-full border-b border-border/50 bg-white/80 backdrop-blur-lg">
+      <header className="sticky top-0 z-40 w-full border-b border-border/50 bg-white/80 backdrop-blur-lg dark:bg-card/80">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 lg:px-8">
           <button
             onClick={() => router.back()}
@@ -39,7 +42,7 @@ export function HelpPageShell({
           
           {/* Logo FleetMan au centre */}
           <div className="absolute left-1/2 -translate-x-1/2">
-            <span className="font-display text-xl font-bold text-fleet-dark">
+            <span className="font-display text-xl font-bold text-fleet-dark dark:text-foreground">
               FleetMan
             </span>
           </div>
@@ -49,6 +52,10 @@ export function HelpPageShell({
         </div>
       </header>
 
+      {bare ? (
+        <div className="mx-auto max-w-6xl px-4 py-10 lg:px-8">{children}</div>
+      ) : (
+      <>
       <section className="border-b border-border/50 bg-fleet-dark pb-12 pt-16 text-white">
         <div className="mx-auto max-w-4xl px-4 lg:px-8">
           <h1 className="font-display text-3xl font-bold sm:text-4xl">{title}</h1>
@@ -66,6 +73,8 @@ export function HelpPageShell({
       <div className="mx-auto max-w-4xl px-4 py-16 lg:px-8">
         <div className="prose-fleet space-y-6 text-foreground/90">{children}</div>
       </div>
+      </>
+      )}
       
       <Footer />
     </main>

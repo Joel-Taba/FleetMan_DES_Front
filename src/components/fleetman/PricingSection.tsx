@@ -44,7 +44,7 @@ export function PricingSection() {
                 onClick={() => setCycle(c)}
                 className={cn("rounded-lg px-4 py-2 font-medium", cycle === c ? "bg-primary text-white" : "text-muted-foreground")}
               >
-                {c === "MONTHLY" ? t("Mensuel") : t("Annuel — 2 mois offerts")}
+                {c === "MONTHLY" ? t("Mensuel") : t("Annuel (2 mois offerts)")}
               </button>
             ))}
           </div>

@@ -27,7 +27,7 @@ export default function AuthLayout({
       <div className="relative z-10 flex min-h-screen flex-col items-center justify-center px-4 py-10">
         <Logo variant="light" href="/" prefetch={false} className="mb-6" />
 
-        <div className="w-full max-w-md rounded-3xl border border-white/40 bg-white/80 p-8 shadow-2xl backdrop-blur-xl">
+        <div className="w-full max-w-md rounded-3xl border border-white/40 bg-white/80 p-8 dark:border-white/10 dark:bg-card/85 shadow-2xl backdrop-blur-xl">
           {children}
         </div>
 

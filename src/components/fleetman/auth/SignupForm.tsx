@@ -172,7 +172,7 @@ export function SignupForm() {
         <Badge className="mt-3" variant="default">
           {t("Plan choisi")} : {selectedPlan.name}
           {selectedPlan.monthlyPrice > 0 && (
-            <> — {t(requestedBillingCycle === "ANNUAL" ? "facturation annuelle" : "facturation mensuelle")}</>
+            <> · {t(requestedBillingCycle === "ANNUAL" ? "facturation annuelle" : "facturation mensuelle")}</>
           )}
         </Badge>
       )}

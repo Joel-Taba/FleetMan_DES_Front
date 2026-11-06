@@ -34,7 +34,7 @@ export function TestimonialsSection() {
               <div className="mt-6 border-t border-border pt-4">
                 <p className="font-semibold">{item.name}</p>
                 <p className="text-xs text-muted-foreground">
-                  {t(item.role)} — {item.company}
+                  {t(item.role)} · {item.company}
                 </p>
               </div>
             </div>

@@ -24,10 +24,10 @@ export function Header() {
   return (
     <>
       <header className="fixed inset-x-0 top-4 z-50 px-4">
-        <div className="mx-auto flex max-w-5xl items-center gap-2 rounded-full border border-white/50 bg-white/70 p-2 pl-4 shadow-xl backdrop-blur-md">
+        <div className="mx-auto flex max-w-5xl items-center gap-2 rounded-full border border-white/50 bg-white/70 p-2 pl-4 dark:border-white/10 dark:bg-card/75 shadow-xl backdrop-blur-md">
           <Logo showTagline={false} href="/" />
 
-          <nav className="mx-auto hidden items-center gap-1 rounded-full bg-white/40 px-1.5 py-1 md:flex">
+          <nav className="mx-auto hidden items-center gap-1 rounded-full bg-white/40 px-1.5 py-1 dark:bg-white/5 md:flex">
             {navLinks.map((link) => (
               <a
                 key={link.href}
