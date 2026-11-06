@@ -1,21 +1,25 @@
 "use client";
 
 import { useState } from "react";
-import { CalendarOff, Plus } from "lucide-react";
+import { AlertTriangle, CalendarOff, Check, Plus, X } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { useApiQuery } from "@/hooks/use-api-query";
 import {
+  approveAbsenceRequest,
   cancelDriverAbsence,
   declareDriverAbsence,
   endDriverAbsence,
+  fetchAbsenceRequests,
   fetchDriverAbsences,
+  rejectAbsenceRequest,
 } from "@/lib/api/manager";
+import { useRefetchOnFocus } from "@/lib/workforce/useRefetchOnFocus";
 import type { DriverAbsence } from "@/lib/api/types/manager";
 import { useLang } from "@/lib/i18n";
 import { codeLabel } from "@/lib/labels";
@@ -38,7 +42,15 @@ export function DriverAbsencesCard({
   onChanged?: () => void;
 }) {
   const { t } = useLang();
-  const { data: absences, refetch } = useApiQuery(() => fetchDriverAbsences(driverId), [driverId]);
+  const { data: absences, refetch: refetchAbsences } = useApiQuery(() => fetchDriverAbsences(driverId), [driverId]);
+  const { data: requests, refetch: refetchRequests } = useApiQuery(() => fetchAbsenceRequests(driverId), [driverId]);
+  const refetch = () => {
+    void refetchAbsences();
+    void refetchRequests();
+  };
+  // Demande envoyée par le chauffeur pendant que la fiche reste ouverte.
+  useRefetchOnFocus(refetchAbsences, refetchRequests);
+  const pendingRequests = (requests ?? []).filter((r) => r.status === "PENDING");
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -134,6 +146,51 @@ export function DriverAbsencesCard({
       </CardHeader>
       <CardContent className="space-y-2">
         {error && <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
+        {pendingRequests.map((r) => (
+          <div key={r.id} className="space-y-2 rounded-lg border border-warning/40 bg-warning/5 p-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Badge variant="warning">{t("Demande du chauffeur")}</Badge>
+                  <span className="font-medium">{codeLabel(r.type)}</span>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {`${t("Du")} ${formatDay(r.startDate)} ${t("au")} ${formatDay(r.endDate)}`}
+                  {r.reason ? ` · ${r.reason}` : ""}
+                </p>
+              </div>
+              {!disabled && (
+                <div className="flex gap-1">
+                  <Button size="sm" disabled={busy} onClick={() => void run(() => approveAbsenceRequest(driverId, r.id))}>
+                    <Check className="h-4 w-4" /> {t("Accepter")}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => {
+                      const reason = window.prompt(t("Motif du refus (transmis au chauffeur)"));
+                      if (reason === null) return;
+                      if (!reason.trim()) {
+                        setError(t("Indiquez le motif."));
+                        return;
+                      }
+                      void run(() => rejectAbsenceRequest(driverId, r.id, reason.trim()));
+                    }}
+                  >
+                    <X className="h-4 w-4" /> {t("Refuser")}
+                  </Button>
+                </div>
+              )}
+            </div>
+            {r.conflicts > 0 && (
+              <p className="flex items-center gap-1.5 text-xs text-destructive">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                {r.conflicts} {t("poste(s) ou trajet(s) prévus sur ces jours : réaffectez-les avant d'accepter.")}
+              </p>
+            )}
+          </div>
+        ))}
         {visible.length === 0 ? (
           <p className="text-sm text-muted-foreground">{t("Aucune absence en cours ou prévue.")}</p>
         ) : (
@@ -151,7 +208,7 @@ export function DriverAbsencesCard({
       </CardContent>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader><DialogTitle>{t("Déclarer une absence")}</DialogTitle></DialogHeader>
           {error && <p className="rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{error}</p>}
           <div className="grid gap-3 sm:grid-cols-2">
@@ -177,10 +234,10 @@ export function DriverAbsencesCard({
           <p className="text-xs text-muted-foreground">
             {t("Refusée si des trajets ou affectations sont déjà prévus sur ces jours : réaffectez-les d'abord.")}
           </p>
-          <div className="mt-2 flex justify-end gap-2">
+          <DialogFooter>
             <Button variant="secondary" onClick={() => setOpen(false)}>{t("Annuler")}</Button>
             <Button disabled={busy || formInvalid} onClick={() => void declare()}>{t("Enregistrer")}</Button>
-          </div>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </Card>

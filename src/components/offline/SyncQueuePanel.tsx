@@ -292,7 +292,7 @@ function MutationRow({
         {mutation.path}
       </td>
       <td className="hidden max-w-xs truncate px-4 py-3 text-xs text-destructive md:table-cell">
-        {mutation.lastError ?? "—"}
+        {mutation.lastError ?? "-"}
       </td>
       <td className="px-4 py-3 text-muted-foreground">
         {new Date(mutation.createdAt).toLocaleString(appLocale())}

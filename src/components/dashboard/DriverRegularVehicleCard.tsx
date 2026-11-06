@@ -83,7 +83,7 @@ export function DriverRegularVehicleCard({
             <select className="h-10 min-w-[14rem] flex-1 rounded-lg border px-3 text-sm" value={vehicleId} onChange={(e) => setVehicleId(e.target.value)}>
               <option value="">{current ? t("Changer de véhicule…") : t("Choisir un véhicule de la flotte…")}</option>
               {candidates.map((v) => (
-                <option key={v.id} value={v.id}>{v.licensePlate} — {v.brand} {v.model}</option>
+                <option key={v.id} value={v.id}>{v.licensePlate} · {v.brand} {v.model}</option>
               ))}
             </select>
             <Button size="sm" disabled={busy || !vehicleId} onClick={() => void run(() => assignRegularVehicle(driver.userId, vehicleId))}>

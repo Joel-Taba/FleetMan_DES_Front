@@ -2,7 +2,7 @@
 import { useLang } from "@/lib/i18n";
 
 function formatPayload(value: unknown): string {
-  if (value == null) return "—";
+  if (value == null) return "-";
   try {
     return JSON.stringify(value, null, 2);
   } catch {

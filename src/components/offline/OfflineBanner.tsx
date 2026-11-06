@@ -17,7 +17,7 @@ export function OfflineBanner() {
     >
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
         <span className="font-medium">
-          {t("Mode hors ligne — vos données locales sont disponibles.")}
+          {t("Mode hors ligne : vos données locales sont disponibles.")}
         </span>
         {pending > 0 ? (
           <span className="rounded-full bg-amber-200/80 px-2.5 py-0.5 text-xs font-semibold">
