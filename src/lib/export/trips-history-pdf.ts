@@ -82,10 +82,10 @@ export async function exportTripsHistoryPdf(options: TripsPdfExportOptions) {
     return [
       trip.tripCode ?? trip.id,
       formatTripDateTime(trip.startDate, trip.startTime),
-      trip.endDate ? formatTripDateTime(trip.endDate, trip.endTime) : "—",
+      trip.endDate ? formatTripDateTime(trip.endDate, trip.endTime) : "-",
       driver ? driverLabel(driver) : trip.driverId,
-      vehiclePlateById(vehicles, trip.vehicleId) ?? "—",
-      formatTripDistance(trip).replace(" km", "") || "—",
+      vehiclePlateById(vehicles, trip.vehicleId) ?? "-",
+      formatTripDistance(trip).replace(" km", "") || "-",
       tripStatusLabel(trip.status),
     ];
   });
@@ -114,7 +114,7 @@ export async function exportTripsHistoryPdf(options: TripsPdfExportOptions) {
     doc.setFontSize(8);
     doc.setTextColor(148, 163, 184);
     doc.text(
-      `FleetMan — Votre flotte sous contrôle · Page ${i}/${pageCount}`,
+      `FleetMan · Votre flotte sous contrôle · Page ${i}/${pageCount}`,
       pageWidth / 2,
       doc.internal.pageSize.getHeight() - 8,
       { align: "center" }

@@ -316,6 +316,15 @@ function daysUntil(expiryDate?: string | null): number {
 }
 
 // Mode démo : mêmes pièces que le backend, les documents du jeu d'essai sont réputés approuvés.
+/** Règles et modèles de postes par défaut du backend (démo hors ligne). */
+const MOCK_WORK_RULES = { maxShiftHours: 12, minRestHours: 11, maxWeeklyHours: 60, maxConsecutiveDays: 6 };
+const MOCK_SHIFT_TEMPLATES = [
+  { id: "tpl-morning", name: "Matin", startTime: "06:00:00", endTime: "14:00:00", sortOrder: 1 },
+  { id: "tpl-day", name: "Journée", startTime: "08:00:00", endTime: "17:00:00", sortOrder: 2 },
+  { id: "tpl-afternoon", name: "Après-midi", startTime: "14:00:00", endTime: "22:00:00", sortOrder: 3 },
+  { id: "tpl-night", name: "Nuit", startTime: "22:00:00", endTime: "06:00:00", sortOrder: 4 },
+];
+
 const MOCK_CATALOG: Array<[string, string, boolean]> = [
   ["VEHICLE", "INSURANCE", true], ["VEHICLE", "TECHNICAL_CONTROL", true], ["VEHICLE", "REGISTRATION", true],
   ["VEHICLE", "TAX_STICKER", false], ["VEHICLE", "TRANSPORT_PERMIT", false],
@@ -358,6 +367,135 @@ function mockIncidentCase(incident: IncidentResponse) {
     tripCode: null, handlerName: null, reportedByName: incident.reportedBy ?? null, vehicleStatus: null,
     vehicleImmobilized: false, vehicleDrivable: true, attachments: [], timeline: [], costs: [],
     approvedCosts: 0, pendingCosts: 0, netCost: 0, closureGaps: [], handlers: [],
+  };
+}
+
+// Démo hors ligne : synthèses minimales pour les écrans entreprise, calculées sur le jeu de données local.
+function mockCompanyOverview(db: MockDb) {
+  const fleets = db.fleets.map((f) => {
+    const vehicles = db.vehicles.filter((v) => v.fleetId === f.id && v.status !== "RETIRED");
+    const drivers = db.drivers.filter((d) => d.fleetId === f.id && d.status !== "LEFT");
+    const count = (status: string) => vehicles.filter((v) => v.status === status).length;
+    return {
+      id: f.id,
+      name: f.name,
+      siteName: null,
+      managerId: null,
+      managerName: null,
+      managerStatus: "ACTIVE",
+      vehicles: vehicles.length,
+      available: count("AVAILABLE"),
+      onTrip: count("ON_TRIP"),
+      inMaintenance: count("MAINTENANCE"),
+      immobilized: count("IMMOBILIZED"),
+      drivers: drivers.length,
+      driversAvailable: drivers.filter((d) => d.status === "ACTIVE").length,
+      activeTrips: db.trips.filter((t) => t.fleetId === f.id && (t.status === "DEPARTED" || t.status === "ARRIVED")).length,
+      openIncidents: 0,
+      budget: null,
+      consumed: 0,
+      pendingExpenses: 0,
+    };
+  });
+  const drivers = fleets.reduce((sum, f) => sum + f.drivers, 0);
+  const available = fleets.reduce((sum, f) => sum + f.driversAvailable, 0);
+  return {
+    fleets,
+    staff: { managers: 1, managersActive: 1, managersSuspended: 0, drivers, driversAvailable: available, driversAbsent: 0, driversSuspended: 0 },
+    operations: {
+      plannedToday: 0,
+      activeTrips: fleets.reduce((sum, f) => sum + f.activeTrips, 0),
+      overdueTrips: 0,
+      completedThisMonth: 0,
+      distanceThisMonth: 0,
+      openIncidents: 0,
+      criticalIncidents: 0,
+      pendingLoadChanges: 0,
+    },
+    expensesToApprove: { count: 0, amount: 0 },
+    costsThisMonth: [],
+    costTrend: [],
+    documents: {
+      totalDocuments: 0,
+      validDocuments: 0,
+      expiringSoonDocuments: 0,
+      expiredDocuments: 0,
+      missingDocuments: 0,
+      pendingDocuments: 0,
+      rejectedDocuments: 0,
+      compliantTargets: 0,
+      totalTargets: 0,
+      complianceRate: 100,
+    },
+    recent: [],
+  };
+}
+
+function mockOrganizationProfile(db: MockDb) {
+  return {
+    adminId: "demo",
+    organizationName: "FleetMan Démo",
+    logoUrl: null,
+    firstName: null,
+    lastName: null,
+    email: null,
+    phone: null,
+    managerCount: 1,
+    fleetCount: db.fleets.length,
+    vehicleCount: db.vehicles.length,
+    driverCount: db.drivers.length,
+    legalName: null,
+    legalForm: null,
+    registrationNumber: null,
+    taxId: null,
+    sector: null,
+    address: null,
+    city: null,
+    country: "CM",
+    companyPhone: null,
+    companyEmail: null,
+    website: null,
+    createdAt: null,
+    siteCount: 0,
+    completeness: 100,
+    missingFields: [],
+  };
+}
+
+function mockOrganizationStructure(db: MockDb) {
+  return {
+    sites: [],
+    fleets: db.fleets.map((f) => ({
+      id: f.id,
+      name: f.name,
+      siteId: null,
+      managerId: null,
+      managerName: null,
+      managerStatus: "ACTIVE",
+      vehicleCount: db.vehicles.filter((v) => v.fleetId === f.id).length,
+      driverCount: db.drivers.filter((d) => d.fleetId === f.id).length,
+    })),
+    managers: [],
+  };
+}
+
+function mockBillingOverview() {
+  return {
+    companies: 0,
+    payingCompanies: 0,
+    freeCompanies: 0,
+    pendingRequests: 0,
+    monthlyRecurringRevenue: 0,
+    annualRecurringRevenue: 0,
+    collectedThisMonth: 0,
+    collectedTotal: 0,
+    pendingOrders: 0,
+    pendingOrdersAmount: 0,
+    states: [],
+    plans: [],
+    revenue: [],
+    expiringSoon: [],
+    paymentSimulation: true,
   };
 }
 
@@ -563,6 +701,28 @@ export class MockApiProvider {
     if (pathname === "/api/v1/organization/expense-policy") {
       return { approvalThreshold: (db as MockDb & { expenseThreshold?: number }).expenseThreshold ?? 100000 };
     }
+    if (pathname === "/api/v1/trips/availability") {
+      return {
+        vehicles: db.vehicles
+          .filter((v) => v.status === "AVAILABLE" || v.status === "ON_TRIP")
+          .map((v) => ({ id: v.id, licensePlate: v.licensePlate, brand: v.brand ?? null, model: v.model ?? null, fleetId: v.fleetId, fleetName: null, status: v.status, vehicleType: null, requiredLicenseCategory: null, reservedForDriverId: null })),
+        drivers: db.drivers
+          .filter((d) => d.status === "ACTIVE")
+          .map((d) => ({ id: d.userId, firstName: d.firstName ?? null, lastName: d.lastName ?? null, phone: d.phone ?? null, fleetId: d.fleetId, fleetName: null, reservedForVehicleId: null })),
+        unavailableVehicles: 0,
+        unavailableDrivers: 0,
+      };
+    }
+    if (pathname === "/api/v1/organization/overview") return mockCompanyOverview(db);
+    if (pathname === "/api/v1/organization/profile") return mockOrganizationProfile(db);
+    if (pathname === "/api/v1/organization/structure") return mockOrganizationStructure(db);
+    if (pathname === "/api/v1/organization/sites") return [];
+    if (pathname === "/api/v1/organization/vehicles") return db.vehicles;
+    if (pathname === "/api/v1/organization/drivers") return db.drivers;
+    if (pathname === "/api/v1/organization/trips") return db.trips;
+    if (pathname === "/api/v1/organization/incidents") return db.incidents;
+    if (pathname === "/api/v1/admin/super/billing/overview") return mockBillingOverview();
+    if (pathname === "/api/v1/admin/super/billing/companies" || pathname === "/api/v1/admin/super/billing/orders") return [];
     if (pathname === "/api/v1/budget/expenses/company") {
       const adminOnly = params.get("adminOnly") === "true";
       return db.expenses.filter((e) => !adminOnly || (e.status === "PENDING" && e.approvalLevel === "ADMIN"));
@@ -598,6 +758,16 @@ export class MockApiProvider {
     }
 
     // Assignments
+    if (pathname === "/api/v1/assignments/work-check") {
+      return { violations: [], limits: MOCK_WORK_RULES };
+    }
+    if (pathname === "/api/v1/organization/work-rules") return MOCK_WORK_RULES;
+    if (pathname === "/api/v1/planning/shift-templates") return MOCK_SHIFT_TEMPLATES;
+    const scheduleAssignments = pathname.match(/^\/api\/v1\/assignments\/schedule\/([^/]+)$/);
+    if (scheduleAssignments) {
+      const list = db.assignments.filter((a) => a.scheduleId === scheduleAssignments[1]);
+      return pageOf(list, Number(params.get("page") ?? 0), Number(params.get("size") ?? 200));
+    }
     if (pathname === "/api/v1/assignments/conflicts") {
       const page = Number(params.get("page") ?? 0);
       const size = Number(params.get("size") ?? 50);
@@ -1154,8 +1324,8 @@ export class MockApiProvider {
       const vehicle = db.vehicles.find((v) => v.id === body.vehicleId);
       const departureKm = assertFiniteNumber(body.departureKmIndex, "Index kilométrage", { required: true, min: 0 });
       const departureFuel = assertFiniteNumber(body.departureFuelIndex, "Index carburant", { required: true, min: 0 });
-      if (!body.destinationLocation || !String(body.destinationLocation).trim()) {
-        throw new Error("La destination est obligatoire.");
+      if ((!body.destinationLocation || !String(body.destinationLocation).trim()) && !(Array.isArray(body.stops) && body.stops.length)) {
+        throw new Error("La tournée doit compter au moins un arrêt.");
       }
       const startDate = String(body.startDate ?? new Date().toISOString().slice(0, 10));
       const startTime = String(body.startTime ?? "08:00:00");
@@ -1168,6 +1338,24 @@ export class MockApiProvider {
       });
       const seq = db.trips.length + 1;
       const tripCode = `TRJ-2026-${String(seq).padStart(4, "0")}`;
+      const tripId = `t-${Date.now()}`;
+      const stopInputs = Array.isArray(body.stops) && body.stops.length > 0
+        ? (body.stops as Array<Record<string, unknown>>)
+        : [{ stopType: "DELIVERY", location: body.destinationLocation, latitude: body.destinationLat, longitude: body.destinationLng }];
+      const stops = stopInputs.map((st, i) => ({
+        id: `${tripId}-stop-${i}`,
+        tripId,
+        sequence: i + 1,
+        stopType: (st.stopType === "PICKUP" ? "PICKUP" : "DELIVERY") as "PICKUP" | "DELIVERY",
+        location: String(st.location ?? ""),
+        latitude: st.latitude != null ? Number(st.latitude) : null,
+        longitude: st.longitude != null ? Number(st.longitude) : null,
+        contactName: st.contactName ? String(st.contactName) : null,
+        contactPhone: st.contactPhone ? String(st.contactPhone) : null,
+        instructions: st.instructions ? String(st.instructions) : null,
+        plannedArrival: st.plannedArrival ? String(st.plannedArrival) : null,
+        status: "PENDING" as const,
+      }));
       const details = Array.isArray(body.details)
         ? (body.details as Array<Record<string, unknown>>).map((d, i) => ({
             id: `td-new-${Date.now()}-${i}`,
@@ -1175,10 +1363,11 @@ export class MockApiProvider {
             description: d.description ? String(d.description) : "",
             quantity: Number(d.quantity ?? 0),
             departureQuantity: Number(d.departureQuantity ?? d.quantity ?? 0),
+            stopId: stops[d.stopIndex != null ? Number(d.stopIndex) : stops.length - 1]?.id ?? null,
           }))
         : [];
       const trip: ApiTrip = {
-        id: `t-${Date.now()}`,
+        id: tripId,
         vehicleId: String(body.vehicleId),
         driverId: String(body.driverId),
         fleetId: String(body.fleetId ?? vehicle?.fleetId ?? "f1"),
@@ -1202,6 +1391,7 @@ export class MockApiProvider {
         destinationLng: body.destinationLng != null ? Number(body.destinationLng) : null,
         departureRegisteredAt: null,
         details,
+        stops,
       };
       db.trips.unshift(trip);
       this.persist(db);

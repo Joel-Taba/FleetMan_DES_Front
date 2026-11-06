@@ -1,5 +1,6 @@
 import type { AuthSession, AuthUser } from "./types";
 import type { UserRole } from "@/lib/types";
+import { clearQueryCache } from "@/lib/query-cache";
 
 const SESSION_KEY = "fleetman-session";
 const EXPIRY_SKEW_SECONDS = 60;
@@ -44,9 +45,38 @@ export function isAccessTokenExpired(
   return now >= exp - skewSeconds;
 }
 
+const SESSION_CHANGE_EVENT = "fleetman-session-change";
+
+function notifySessionChange(): void {
+  try {
+    window.dispatchEvent(new Event(SESSION_CHANGE_EVENT));
+  } catch {
+    /* environnement sans Event constructible : ignoré */
+  }
+}
+
+/**
+ * Notifié à chaque changement de session : dans cet onglet (login, refresh
+ * silencieux, reconnexion, déconnexion) ET dans les autres onglets (évènement
+ * `storage`), pour garder tous les onglets sur le même token.
+ */
+export function onSessionChange(listener: () => void): () => void {
+  if (typeof window === "undefined") return () => undefined;
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === SESSION_KEY || event.key === null) listener();
+  };
+  window.addEventListener(SESSION_CHANGE_EVENT, listener);
+  window.addEventListener("storage", onStorage);
+  return () => {
+    window.removeEventListener(SESSION_CHANGE_EVENT, listener);
+    window.removeEventListener("storage", onStorage);
+  };
+}
+
 export function saveSession(session: AuthSession): void {
   if (typeof window === "undefined") return;
   window.localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  notifySessionChange();
 }
 
 export function getSession(): AuthSession | null {
@@ -68,7 +98,9 @@ export function getSession(): AuthSession | null {
 
 export function clearSession(): void {
   if (typeof window === "undefined") return;
+  clearQueryCache();
   window.localStorage.removeItem(SESSION_KEY);
+  notifySessionChange();
 }
 
 export function getAccessToken(): string | null {

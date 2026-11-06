@@ -5,6 +5,7 @@ import {
   ApiError,
   apiFetch as realApiFetch,
   apiFetchFormData as realApiFetchFormData,
+  authorizedFetch,
   loginRequest as realLoginRequest,
   forgotPasswordRequest as realForgotPasswordRequest,
   resetPasswordRequest as realResetPasswordRequest,
@@ -12,7 +13,6 @@ import {
 } from "./client";
 import { isOfflineModeEnabled, offlineApiFetch, type OfflineFetchOptions } from "@/lib/offline/api-client";
 import type { LoginPayload } from "@/lib/auth/types";
-import { getAccessToken } from "@/lib/auth/session";
 import { shouldInvalidateSession } from "@/lib/auth/session-guard";
 import { invalidateSession } from "@/lib/auth/invalidate-session";
 
@@ -89,14 +89,10 @@ export async function apiUploadFile(
 
   const form = new FormData();
   form.append("file", file);
-  const token = getAccessToken();
-  const res = await fetch(
-    `${API_BASE}/api/v1/files/upload?category=${encodeURIComponent(category)}`,
-    {
-      method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: form,
-    }
+  // Renouvellement silencieux + rejeu sur 401 (comme apiFetch).
+  const res = await authorizedFetch(
+    `/api/v1/files/upload?category=${encodeURIComponent(category)}`,
+    { method: "POST", body: form }
   );
 
   if (res.status === 401) {

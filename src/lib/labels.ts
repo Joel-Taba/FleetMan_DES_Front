@@ -35,7 +35,7 @@ const LABELS: Record<string, string> = {
   VANDALISM: "Vandalisme",
   TRAFFIC_VIOLATION: "Infraction routière",
   OTHER: "Autre",
-  LOW: "Faible",
+  LOW: "Basse",
   MEDIUM: "Moyenne",
   HIGH: "Élevée",
   CRITICAL: "Critique",
@@ -95,7 +95,7 @@ const LABELS: Record<string, string> = {
   // Trajets
   SCHEDULED: "Créé",
   DEPARTED: "En cours",
-  ARRIVED: "Arrivé à destination",
+  ARRIVED: "Livraisons terminées",
   MISSED: "Manqué",
   ONGOING: "En cours",
   PASSENGER: "Passager",
@@ -179,6 +179,99 @@ const DOMAIN_LABELS: Record<string, Record<string, string>> = {
   driverStatus: { ACTIVE: "Actif", SUSPENDED: "Suspendu" },
   assignmentStatus: { PENDING: "À venir" },
   orderStatus: { PENDING: "En attente de paiement", PAID: "Payée", CANCELLED: "Annulée", FAILED: "Échouée" },
+  legalForm: {
+    ETS: "Établissement (ETS)",
+    SARL: "SARL",
+    SARLU: "SARL unipersonnelle",
+    SA: "Société anonyme (SA)",
+    SAS: "SAS",
+    GIE: "GIE",
+    COOPERATIVE: "Coopérative",
+    OTHER: "Autre",
+  },
+  sector: {
+    FREIGHT: "Transport de marchandises",
+    PASSENGER: "Transport de voyageurs",
+    LOGISTICS: "Logistique",
+    DISTRIBUTION: "Commerce et distribution",
+    CONSTRUCTION: "BTP",
+    EXTRACTIVE: "Mines et pétrole",
+    AGRICULTURE: "Agriculture",
+    SERVICES: "Services",
+    OTHER: "Autre",
+  },
+  companyState: {
+    PENDING: "Demande en attente",
+    SUSPENDED: "Suspendue",
+    EXPIRED: "Expiré",
+    GRACE: "Période de grâce",
+    EXPIRING: "Échéance proche",
+    ACTIVE: "Actif",
+    FREE: "Offre gratuite",
+  },
+  billingCycle: { MONTHLY: "Mensuel", ANNUAL: "Annuel" },
+  paymentMethod: {
+    CASH: "Espèces",
+    BANK_TRANSFER: "Virement bancaire",
+    MOBILE_MONEY: "Mobile Money",
+    CHEQUE: "Chèque",
+    OTHER: "Autre",
+  },
+  subscriptionEvent: {
+    REQUEST_APPROVED: "Demande approuvée",
+    REQUEST_REJECTED: "Demande rejetée",
+    PLAN_CHANGED: "Plan attribué",
+    PERIOD_EXTENDED: "Échéance prolongée",
+    PAYMENT_CONFIRMED: "Paiement enregistré",
+    ORDER_CANCELLED: "Commande annulée",
+    SUSPENDED: "Abonnement suspendu",
+    REACTIVATED: "Suspension levée",
+    EXPIRED: "Abonnement expiré",
+    REMINDER: "Relance manuelle",
+    REMINDER_J30: "Rappel à 30 jours",
+    REMINDER_J15: "Rappel à 15 jours",
+    REMINDER_J7: "Rappel à 7 jours",
+    REMINDER_J1: "Rappel à 1 jour",
+  },
+  stopType: { DELIVERY: "Livraison", PICKUP: "Ramassage" },
+  stopStatus: {
+    PENDING: "À servir",
+    ARRIVED: "Sur place",
+    COMPLETED: "Servi",
+    FAILED: "Non servi",
+    SKIPPED: "Passé",
+  },
+  stopFailure: {
+    REFUSED: "Refusé par le client",
+    ABSENT: "Destinataire absent",
+    CLOSED: "Établissement fermé",
+    ADDRESS_NOT_FOUND: "Adresse introuvable",
+    DAMAGED: "Marchandise endommagée",
+    NO_TIME: "Plus le temps",
+    OTHER: "Autre",
+  },
+  shortage: { REFUSED: "Refusé", DAMAGED: "Endommagé", MISSING: "Manquant", OTHER: "Autre" },
+  punctuality: { ON_TIME: "À l'heure", LATE: "En retard", EARLY: "En avance" },
+  workRule: {
+    SHIFT_TOO_LONG: "Poste trop long",
+    REST_TOO_SHORT: "Repos insuffisant",
+    WEEKLY_HOURS: "Plafond hebdomadaire dépassé",
+    CONSECUTIVE_DAYS: "Trop de jours consécutifs",
+  },
+  siteType: { HEAD_OFFICE: "Siège", DEPOT: "Dépôt", AGENCY: "Agence", WORKSHOP: "Atelier" },
+  companyField: {
+    LEGAL_NAME: "raison sociale",
+    LEGAL_FORM: "forme juridique",
+    REGISTRATION_NUMBER: "numéro RCCM",
+    TAX_ID: "numéro NIU",
+    SECTOR: "secteur d'activité",
+    ADDRESS: "adresse",
+    CITY: "ville",
+    PHONE: "téléphone",
+    EMAIL: "email",
+    LOGO: "logo",
+    HEAD_OFFICE: "siège (onglet Sites)",
+  },
 };
 
 /** « SOME_CODE » → « Some code » : repli lisible pour un code inconnu. */
@@ -187,9 +280,9 @@ export function humanizeCode(code: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** Libellé lisible et traduit d'un code métier (« — » si absent). */
+/** Libellé lisible et traduit d'un code métier (« - » si absent). */
 export function codeLabel(code: string | null | undefined, domain?: keyof typeof DOMAIN_LABELS | string): string {
-  if (code == null || code === "") return "—";
+  if (code == null || code === "") return "-";
   const key = String(code).trim();
   const label = (domain && DOMAIN_LABELS[domain]?.[key]) ?? LABELS[key];
   return label ? tr(label) : /^[A-Z0-9_]+$/.test(key) ? humanizeCode(key) : key;

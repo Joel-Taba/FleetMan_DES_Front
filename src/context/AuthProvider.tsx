@@ -11,28 +11,28 @@ import {
 import { useRouter } from "next/navigation";
 import type { AuthSession, AuthUser } from "@/lib/auth/types";
 import {
+  canRefreshSession,
   clearSession,
   getAccessTokenExpiry,
   getDashboardPathForUser,
   getSession,
+  isAccessTokenExpired,
+  onSessionChange,
   saveSession,
   syncSessionRolesFromToken,
 } from "@/lib/auth/session";
 import { loginRequest } from "@/lib/api/mock-wrapper";
 import { fetchMyAccount } from "@/lib/api/account";
-import { ensureValidSession, refreshAccessToken, tryProactiveRefresh } from "@/lib/auth/refresh";
+import { ensureValidSession, PROACTIVE_REFRESH_SECONDS, refreshSession } from "@/lib/auth/refresh";
 import { purgeOfflineData } from "@/lib/offline/sync/sync-meta";
-import { isReauthPromptOpen, requestReauth } from "@/lib/auth/reauth-bus";
+import { isReauthPromptOpen, requestReauth, resolveReauth } from "@/lib/auth/reauth-bus";
 import { ReauthModal } from "@/components/auth/ReauthModal";
 import type { UserRole } from "@/lib/types";
 
 /**
- * Marge avant expiration en-deçà de laquelle, si le renouvellement silencieux
- * périodique (toutes les 4 min, cf. effet ci-dessous) n'a pas suffi — onglet
- * resté en arrière-plan, throttling navigateur… — on retente un dernier
- * renouvellement silencieux immédiat. Ce n'est qu'en cas d'échec de CE dernier
- * essai (refresh token lui-même expiré/révoqué) qu'on propose la reconnexion
- * manuelle EN PLACE : un filet de sécurité, pas le chemin normal.
+ * Marge avant expiration en-deçà de laquelle, si le refresh token est
+ * définitivement refusé (expiré/révoqué), on propose la reconnexion manuelle
+ * EN PLACE : un filet de sécurité, pas le chemin normal.
  */
 const PROACTIVE_REAUTH_WINDOW_SECONDS = 90;
 
@@ -113,68 +113,93 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  /** Renouvellement silencieux avant expiration du JWT via le refresh token Kernel. */
-  useEffect(() => {
-    if (!session) return;
-    let cancelled = false;
-    const runProactiveRefresh = async () => {
-      await tryProactiveRefresh();
-      if (cancelled) return;
-      const fresh = getSession();
-      if (fresh && fresh.accessToken !== session.accessToken) {
-        setSession(fresh);
-      }
-    };
-    void runProactiveRefresh();
-    const interval = window.setInterval(() => {
-      void runProactiveRefresh();
-    }, 4 * 60 * 1000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(interval);
-    };
-  }, [session?.accessToken]);
-
   /**
-   * Filet de sécurité juste avant l'expiration réelle du JWT (~90s de marge) :
-   * on retente un renouvellement silencieux immédiat, et seulement s'il échoue
-   * (refresh token expiré/révoqué — cas rare : ~14j d'inactivité totale) on
-   * propose la reconnexion EN PLACE. Rien ne se passe si l'utilisateur ignore/
-   * ferme l'invite : la session reste valide jusqu'à sa vraie expiration.
+   * Synchronise l'état React sur la session stockée : refresh silencieux fait
+   * par apiFetch, reconnexion via le modal, connexion/déconnexion/refresh dans
+   * un AUTRE onglet (évènement `storage`). Si un autre onglet a renouvelé la
+   * session pendant que l'invite de reconnexion était ouverte ici, on la ferme.
    */
   useEffect(() => {
-    if (!session) return;
-    let inProgress = false;
-    const check = () => {
-      if (isReauthPromptOpen() || inProgress) return;
-      const exp = getAccessTokenExpiry(session.accessToken);
+    return onSessionChange(() => {
+      const next = getSession();
+      setSession((prev) => {
+        if (!next) return null;
+        if (
+          prev &&
+          prev.accessToken === next.accessToken &&
+          prev.refreshToken === next.refreshToken &&
+          JSON.stringify(prev.user) === JSON.stringify(next.user)
+        ) {
+          return prev;
+        }
+        return next;
+      });
+      if (next && isReauthPromptOpen() && !isAccessTokenExpired(next.accessToken, 0)) {
+        resolveReauth(true);
+      }
+    });
+  }, []);
+
+  const hasSession = !!session;
+
+  /**
+   * Renouvellement silencieux AVANT expiration du JWT (~15 min) via le refresh
+   * token Kernel : vérification périodique + au retour sur l'onglet (focus,
+   * visibilité, retour réseau), toujours à partir du token STOCKÉ (et non d'un
+   * état React potentiellement en retard). L'invite de reconnexion n'apparaît
+   * que si le refresh token est définitivement refusé et que le JWT est sur le
+   * point d'expirer ; un incident réseau ne déclenche jamais d'invite.
+   */
+  useEffect(() => {
+    if (!hasSession) return;
+    let busy = false;
+
+    const tick = async () => {
+      if (busy || isReauthPromptOpen()) return;
+      const current = getSession();
+      if (!current) return;
+      const exp = getAccessTokenExpiry(current.accessToken);
       if (exp == null) return;
       const secondsLeft = exp - Math.floor(Date.now() / 1000);
-      if (secondsLeft > PROACTIVE_REAUTH_WINDOW_SECONDS) return;
+      if (secondsLeft > PROACTIVE_REFRESH_SECONDS) return;
 
-      inProgress = true;
-      void refreshAccessToken()
-        .then((refreshed) => {
-          if (refreshed) {
-            const fresh = getSession();
-            if (fresh) setSession(fresh);
-            return;
+      busy = true;
+      try {
+        const outcome = canRefreshSession(current)
+          ? await refreshSession(current.accessToken)
+          : "invalid";
+        if (outcome === "invalid" && secondsLeft <= PROACTIVE_REAUTH_WINDOW_SECONDS) {
+          const reconnected = await requestReauth("proactive");
+          // « Se déconnecter » dans l'invite : déconnexion effective (sinon l'invite
+          // réapparaîtrait à chaque vérification jusqu'à l'expiration du JWT).
+          if (!reconnected && getSession()?.accessToken === current.accessToken) {
+            void purgeOfflineData();
+            clearSession();
+            router.replace("/login");
           }
-          return requestReauth("proactive").then((ok) => {
-            if (ok) {
-              const reconnected = getSession();
-              if (reconnected) setSession(reconnected);
-            }
-          });
-        })
-        .finally(() => {
-          inProgress = false;
-        });
+        }
+      } finally {
+        busy = false;
+      }
     };
-    check();
-    const interval = window.setInterval(check, 15 * 1000);
-    return () => window.clearInterval(interval);
-  }, [session?.accessToken]);
+
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void tick();
+    };
+    const onWake = () => void tick();
+
+    void tick();
+    const interval = window.setInterval(onWake, 20 * 1000);
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onWake);
+    window.addEventListener("online", onWake);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onWake);
+      window.removeEventListener("online", onWake);
+    };
+  }, [hasSession, router]);
 
   const login = useCallback(
     async (identifier: string, password: string) => {

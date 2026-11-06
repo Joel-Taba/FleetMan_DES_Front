@@ -1,5 +1,4 @@
-import { getAccessToken } from "@/lib/auth/session";
-import { API_BASE, unwrapApiData } from "@/lib/api/client";
+import { authorizedFetch, unwrapApiData } from "@/lib/api/client";
 import type { SyncChangesResponse } from "@/lib/offline/sync/types";
 
 type PullParams = {
@@ -15,15 +14,13 @@ type ApiEnvelope<T> = {
 };
 
 export async function pullSyncChanges(params: PullParams): Promise<SyncChangesResponse> {
-  const token = getAccessToken();
   const qs = new URLSearchParams();
   qs.set("scope", params.scope);
   if (params.since) qs.set("since", params.since);
   if (params.full) qs.set("full", "true");
 
-  const res = await fetch(`${API_BASE}/api/v1/sync/changes?${qs.toString()}`, {
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-  });
+  // Renouvellement silencieux + rejeu sur 401 (comme apiFetch).
+  const res = await authorizedFetch(`/api/v1/sync/changes?${qs.toString()}`);
 
   if (!res.ok) {
     const message = await res.text();

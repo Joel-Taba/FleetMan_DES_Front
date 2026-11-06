@@ -82,13 +82,10 @@ export async function createVehicleOfflineAware(
     user?.id ?? ""
   );
 
-  if (offlineActive && role) {
+  if (offlineActive && role && !online) {
     await upsertEntity("vehicle", clientEntityId, optimistic, {
       fleetId: body.fleetId,
     });
-  }
-
-  if (offlineActive && role && !online) {
     await enqueueMutation({
       role,
       method: "POST",
@@ -110,8 +107,7 @@ export async function createVehicleOfflineAware(
 
   const created = await apiFetch<ApiVehicle>("/api/v1/vehicles", fetchOptions);
 
-  if (offlineActive && role && created.id !== clientEntityId) {
-    await deleteEntity("vehicle", clientEntityId);
+  if (offlineActive && role) {
     await upsertEntity("vehicle", created.id, created, { fleetId: body.fleetId });
   }
 
@@ -197,11 +193,8 @@ export async function deleteVehicleOfflineAware(id: string): Promise<void> {
   const online = readBrowserOnline();
   const clientMutationId = createClientId();
 
-  if (offlineActive && role) {
-    await deleteEntity("vehicle", id);
-  }
-
   if (offlineActive && role && !online) {
+    await deleteEntity("vehicle", id);
     await enqueueMutation({
       role,
       method: "DELETE",
@@ -211,9 +204,14 @@ export async function deleteVehicleOfflineAware(id: string): Promise<void> {
     return;
   }
 
+  // En ligne : le véhicule ne quitte le cache que si le serveur accepte la suppression
+  // (refus d'un véhicule en trajet ou déjà utilisé : il doit rester affiché).
   await apiFetch<void>(`/api/v1/vehicles/${id}`, {
     method: "DELETE",
     headers: { "Idempotency-Key": clientMutationId },
     clientMutationId,
   });
+  if (offlineActive && role) {
+    await deleteEntity("vehicle", id);
+  }
 }

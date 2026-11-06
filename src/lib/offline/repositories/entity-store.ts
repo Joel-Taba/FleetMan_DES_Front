@@ -7,13 +7,33 @@ import {
   type EntityType,
 } from "@/lib/offline/db";
 
+/**
+ * Champs qui distinguent une entité de ce qu'on trouve sous le même préfixe d'URL : sans ce
+ * contrôle, `/api/v1/vehicles/lookup/vehicle-types` (types de véhicule) ou les documents d'un
+ * véhicule finissaient en cache comme des « véhicules » sans immatriculation ni statut.
+ */
+const SIGNATURE: Partial<Record<EntityType, (p: Record<string, unknown>) => boolean>> = {
+  vehicle: (p) => "licensePlate" in p,
+  driver: (p) => "licenceNumber" in p,
+  trip: (p) => "tripCode" in p,
+  assignment: (p) => "startDatetime" in p && "driverId" in p,
+  schedule: (p) => "periodType" in p,
+  fleet: (p) => "name" in p && !("licensePlate" in p) && !("licenceNumber" in p),
+};
+
+export function isEntityPayload(entityType: EntityType, payload: unknown): boolean {
+  if (!payload || typeof payload !== "object") return false;
+  const check = SIGNATURE[entityType];
+  return !check || check(payload as Record<string, unknown>);
+}
+
 export async function upsertEntity(
   entityType: EntityType,
   id: string,
   payload: unknown,
   extras?: Pick<EntityRecord, "fleetId" | "userId">
 ): Promise<void> {
-  if (!isOfflineDbAvailable()) return;
+  if (!isOfflineDbAvailable() || !isEntityPayload(entityType, payload)) return;
   const db = getOfflineDb();
   const record: EntityRecord = {
     key: entityKey(entityType, id),
@@ -30,6 +50,7 @@ export async function upsertEntities(
   entityType: EntityType,
   items: Array<{ id: string; payload: unknown; fleetId?: string; userId?: string }>
 ): Promise<void> {
+  items = items.filter((item) => isEntityPayload(entityType, item.payload));
   if (!isOfflineDbAvailable() || items.length === 0) return;
   const db = getOfflineDb();
   const now = new Date().toISOString();
@@ -59,6 +80,7 @@ export async function replaceEntities(
   items: Array<{ id: string; payload: unknown; fleetId?: string; userId?: string }>
 ): Promise<void> {
   if (!isOfflineDbAvailable()) return;
+  items = items.filter((item) => isEntityPayload(entityType, item.payload));
   const db = getOfflineDb();
   const now = new Date().toISOString();
   const keepIds = new Set(items.map((item) => item.id));
@@ -92,14 +114,19 @@ export async function getEntity<T>(
   if (!isOfflineDbAvailable()) return undefined;
   const db = getOfflineDb();
   const row = await db.entities.get(entityKey(entityType, id));
-  return row?.payload as T | undefined;
+  return row && isEntityPayload(entityType, row.payload) ? (row.payload as T) : undefined;
 }
 
 export async function listEntities<T>(entityType: EntityType): Promise<T[]> {
   if (!isOfflineDbAvailable()) return [];
   const db = getOfflineDb();
   const rows = await db.entities.where("entityType").equals(entityType).toArray();
-  return rows.map((row) => row.payload as T);
+  // Purge des lignes mal typées laissées par les versions précédentes du cache.
+  const invalid = rows.filter((row) => !isEntityPayload(entityType, row.payload)).map((row) => row.key);
+  if (invalid.length > 0) {
+    await db.entities.bulkDelete(invalid);
+  }
+  return rows.filter((row) => isEntityPayload(entityType, row.payload)).map((row) => row.payload as T);
 }
 
 export async function deleteEntity(entityType: EntityType, id: string): Promise<void> {

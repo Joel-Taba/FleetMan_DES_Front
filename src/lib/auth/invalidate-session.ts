@@ -1,16 +1,18 @@
 import { clearSession } from "@/lib/auth/session";
 import { requestReauth } from "@/lib/auth/reauth-bus";
-import { refreshAccessToken } from "@/lib/auth/refresh";
+import { refreshSession } from "@/lib/auth/refresh";
 
 /**
  * Réagit à une session invalide (JWT expiré / refusé par le backend).
  *
- * Le Kernel fournit désormais un vrai refresh token distinct de l'access token
- * (rotatif, ~14j de validité) — on tente donc d'abord un renouvellement 100%
- * silencieux via ce refresh token. Ce n'est que si ce renouvellement échoue
- * (refresh token lui-même expiré/révoqué, session vraiment invalide) qu'on
- * propose la reconnexion EN PLACE via <ReauthModal />, et qu'en tout dernier
- * recours qu'on efface la session et redirige vers /login.
+ * On tente d'abord un renouvellement 100% silencieux via le refresh token
+ * Kernel (rotatif). Issues :
+ * - succès (ou token déjà renouvelé par un autre onglet) : rien n'est affiché ;
+ * - incident réseau / service indisponible : on garde la session, la prochaine
+ *   requête ou le timer de renouvellement réessaiera, toujours sans pop-up ;
+ * - refresh token définitivement refusé (expiré/révoqué) : seulement alors on
+ *   propose la reconnexion EN PLACE via <ReauthModal />, et en tout dernier
+ *   recours on efface la session et on redirige vers /login.
  */
 export function invalidateSession(redirect = true, reason?: string): void {
   if (typeof window === "undefined") {
@@ -18,11 +20,8 @@ export function invalidateSession(redirect = true, reason?: string): void {
     return;
   }
 
-  void refreshAccessToken().then((refreshed) => {
-    if (refreshed) {
-      // Nouveau token déjà en session : l'utilisateur n'a rien vu passer.
-      return;
-    }
+  void refreshSession().then((outcome) => {
+    if (outcome !== "invalid") return;
 
     void requestReauth(reason).then((reconnected) => {
       if (reconnected) {

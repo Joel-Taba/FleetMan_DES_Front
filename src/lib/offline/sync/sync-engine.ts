@@ -127,7 +127,7 @@ export async function runSync(role: OfflineRole): Promise<SyncEngineResult> {
       const refreshed = await refreshAccessToken();
       if (!refreshed) {
         throw new Error(
-          "Session expirée — reconnectez-vous pour synchroniser vos actions en attente."
+          "Session expirée : reconnectez-vous pour synchroniser vos actions en attente."
         );
       }
     }
@@ -146,7 +146,7 @@ export async function runSync(role: OfflineRole): Promise<SyncEngineResult> {
 
 export async function fullBootstrap(role: OfflineRole): Promise<number> {
   if (!readBrowserOnline()) {
-    throw new Error("Bootstrap offline impossible — connexion requise");
+    throw new Error("Bootstrap offline impossible : connexion requise");
   }
   clearClientIdMappings();
   const total = await pullChanges(role, true);

@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { useLiveQuery } from "dexie-react-hooks";
 import { getOfflineDb, isOfflineDbAvailable, type EntityType } from "@/lib/offline/db";
+import { isEntityPayload } from "@/lib/offline/repositories/entity-store";
 
 export function useOfflineEntityList<T>(entityType: EntityType, enabled: boolean) {
   const rows = useLiveQuery(
@@ -14,8 +15,8 @@ export function useOfflineEntityList<T>(entityType: EntityType, enabled: boolean
   );
 
   const data = useMemo(
-    () => (rows ?? []).map((row) => row.payload as T),
-    [rows]
+    () => (rows ?? []).filter((row) => isEntityPayload(entityType, row.payload)).map((row) => row.payload as T),
+    [rows, entityType]
   );
 
   return {

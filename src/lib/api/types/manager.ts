@@ -152,6 +152,8 @@ export type DriverAbsence = {
 
 export type ApiDriver = {
   userId: string;
+  /** false : compte bloqué par le gestionnaire (connexion refusée, non engageable). */
+  isActive?: boolean | null;
   fleetId: string;
   managerId: string | null;
   firstName?: string | null;
@@ -200,6 +202,9 @@ export type DocumentChecklistItem = {
   expiryDate: string | null;
   documentId: string | null;
   renewalPending: boolean;
+  /** Pièce demandée par le contrôleur et pas encore déposée. */
+  requestedAt?: string | null;
+  requestMessage?: string | null;
 };
 
 export type DocumentCatalogEntry = {
@@ -263,6 +268,8 @@ export type TripDetailInput = {
   quantity: number;
   weight?: number;
   departureQuantity?: number;
+  /** Indice de l'arrêt (0…n-1) dans la liste des arrêts ; à défaut, le dernier. */
+  stopIndex?: number;
 };
 
 export type TripDetailLine = {
@@ -272,9 +279,39 @@ export type TripDetailLine = {
   quantity?: number;
   weight?: number;
   departureQuantity?: number;
-  /** Quantité livrée à destination (étape d'arrivée). */
+  /** Quantité livrée (ou ramassée) à l'arrêt. */
   deliveredQuantity?: number | null;
   returnQuantity?: number;
+  /** Arrêt de la tournée où la ligne est traitée. */
+  stopId?: string | null;
+  /** Motif d'un écart entre quantité prévue et traitée. */
+  shortageReason?: string | null;
+};
+
+export type TripStopStatus = "PENDING" | "ARRIVED" | "COMPLETED" | "FAILED" | "SKIPPED";
+
+export type TripStop = {
+  id: string;
+  tripId: string;
+  sequence: number;
+  stopType: "DELIVERY" | "PICKUP";
+  location: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  contactName?: string | null;
+  contactPhone?: string | null;
+  instructions?: string | null;
+  plannedArrival?: string | null;
+  status: TripStopStatus;
+  arrivedAt?: string | null;
+  completedAt?: string | null;
+  recipientName?: string | null;
+  proofUrl?: string | null;
+  notes?: string | null;
+  failureReason?: string | null;
+  failureNotes?: string | null;
+  delayMinutes?: number | null;
+  punctuality?: "ON_TIME" | "LATE" | "EARLY" | null;
 };
 
 export type ApiTrip = {
@@ -322,6 +359,8 @@ export type ApiTrip = {
   interruptionIncidentId?: string | null;
   interrupted?: boolean;
   details?: TripDetailLine[];
+  /** Arrêts de la tournée, dans l'ordre de passage prévu. */
+  stops?: TripStop[];
 };
 
 export type ScheduleResponse = {
@@ -335,6 +374,10 @@ export type ScheduleResponse = {
   status: string;
   notes: string | null;
   createdAt: string;
+  /** Suivi des accusés de réception (postes à venir, confirmés, modifiés non confirmés). */
+  upcomingShifts?: number | null;
+  acknowledgedShifts?: number | null;
+  changedUnacknowledged?: number | null;
 };
 
 export type AssignmentResponse = {
@@ -352,6 +395,42 @@ export type AssignmentResponse = {
   createdAt: string;
   /** Trajets rattachés au poste. */
   tripCount?: number;
+  /** Accusé de réception du chauffeur (remis à zéro à chaque modification). */
+  acknowledgedAt?: string | null;
+  /** Motif de la dernière modification après publication. */
+  changeReason?: string | null;
+  changedAt?: string | null;
+  /** Motif de dépassement accepté des règles de temps de travail. */
+  workRuleOverride?: string | null;
+  cancelReason?: string | null;
+};
+
+export type WorkRuleViolation = { code: string; message: string };
+
+export type WorkRules = {
+  maxShiftHours: number;
+  minRestHours: number;
+  maxWeeklyHours: number;
+  maxConsecutiveDays: number;
+};
+
+export type WorkCheckResult = { violations: WorkRuleViolation[]; limits: WorkRules };
+
+export type ShiftTemplate = {
+  id: string;
+  name: string;
+  /** HH:mm[:ss] ; une fin inférieure au début désigne un poste de nuit. */
+  startTime: string;
+  endTime: string;
+  sortOrder: number;
+};
+
+export type SkippedShift = { driverId: string; vehicleId: string; start: string; reason: string };
+
+export type DuplicateScheduleResult = {
+  schedule: ScheduleResponse;
+  copied: number;
+  skipped: SkippedShift[];
 };
 
 /** Complément de chargement signalé en route par le chauffeur. */
@@ -373,6 +452,8 @@ export type MissionSubmission = {
 };
 
 export type IncidentResponse = {
+  /** Flotte de l'opération, figée à sa création (le véhicule a pu changer de flotte depuis). */
+  fleetId?: string | null;
   id: string;
   type: string;
   description: string;
@@ -391,9 +472,28 @@ export type IncidentResponse = {
   reportedBy?: string | null;
   policeReportNumber?: string | null;
   insuranceClaimNumber?: string | null;
+  /** Coordonnées GPS jointes à la déclaration. */
+  location?: { longitude: number; latitude: number; name?: string | null } | null;
+  vehicleDrivable?: boolean;
+  vehicleImmobilized?: boolean;
+  /** Résumé du dossier (listes). */
+  locationLabel?: string | null;
+  photoCount?: number | null;
+  attachmentCount?: number | null;
+  reportedByName?: string | null;
+  handlerName?: string | null;
+  tripId?: string | null;
+  tripCode?: string | null;
+  tripInterrupted?: boolean | null;
+  declaredAt?: string | null;
+  lastEventAt?: string | null;
+  lastEventType?: string | null;
+  infoRequestPending?: boolean | null;
 };
 
 export type MaintenanceResponse = {
+  /** Flotte de l'opération, figée à sa création (le véhicule a pu changer de flotte depuis). */
+  fleetId?: string | null;
   id: string;
   subject: string;
   cost: number | null;
@@ -406,6 +506,8 @@ export type MaintenanceResponse = {
 };
 
 export type FuelRechargeResponse = {
+  /** Flotte de l'opération, figée à sa création (le véhicule a pu changer de flotte depuis). */
+  fleetId?: string | null;
   id: string;
   quantity: number;
   price: number;
@@ -719,11 +821,115 @@ export type IncidentCase = {
   vehicleImmobilized: boolean;
   vehicleDrivable: boolean;
   attachments: { id: string; kind: string; fileUrl: string; fileName: string | null; mimeType: string | null; uploadedBy: string | null; createdAt: string }[];
-  timeline: { at: string; type: string; fromStatus: string | null; toStatus: string | null; actor: string | null; note: string | null }[];
+  timeline: { at: string; type: string; fromStatus: string | null; toStatus: string | null; actor: string | null; note: string | null; byDriver?: boolean }[];
   costs: { id: string; type: string; amount: number; description: string | null; status: string; approvalLevel: string | null; receiptUrl: string | null; date: string; rejectionReason: string | null; source: string }[];
   approvedCosts: number;
   pendingCosts: number;
   netCost: number;
   closureGaps: string[];
   handlers: { id: string; name: string }[];
+  /** Demande d'information du gestionnaire encore sans réponse du chauffeur. */
+  pendingInfoRequest?: string | null;
+};
+
+// ── Effectifs : demandes d'absence, relevés terrain (domaine workforce) ─────────
+
+/** Demande d'absence d'un chauffeur ; conflicts = postes et trajets prévus sur ces jours (demande en attente). */
+export type AbsenceRequest = {
+  id: string;
+  driverId: string;
+  /** LEAVE ou SICK_LEAVE. */
+  type: string;
+  startDate: string;
+  endDate: string;
+  reason: string | null;
+  /** PENDING, APPROVED, REJECTED ou WITHDRAWN. */
+  status: string;
+  decidedBy: string | null;
+  decidedAt: string | null;
+  decisionReason: string | null;
+  absenceId: string | null;
+  createdAt: string;
+  conflicts: number;
+};
+
+/** Relevé terrain (compteur, jauge) saisi par le chauffeur, avec ses anomalies. */
+export type VehicleOperationalUpdate = {
+  id: string;
+  vehicleId: string;
+  authorId: string | null;
+  authorName: string | null;
+  odometerBefore: number | null;
+  odometerAfter: number | null;
+  fuelBefore: string | null;
+  fuelAfter: string | null;
+  accepted: boolean;
+  /** FUEL_LOW, ODOMETER_JUMP, ODOMETER_DECREASE. */
+  anomalies: string[];
+  createdAt: string;
+};
+
+/** Pièce demandée par le contrôleur. */
+export type DocumentRequestResult = { docType: string; requestedAt: string; message: string | null };
+
+/** Messagerie gestionnaire ↔ chauffeur : une conversation par chauffeur des flottes du gestionnaire. */
+export type MessageConversation = {
+  driverId: string;
+  driverName: string | null;
+  fleetId: string | null;
+  fleetName: string | null;
+  /** null tant qu'aucun message n'a été échangé. */
+  lastMessage: string | null;
+  lastFromDriver: boolean;
+  lastAt: string | null;
+  unread: number;
+};
+
+/** Message d'un fil (le plus ancien en premier). */
+export type DriverMessage = {
+  id: string;
+  driverId: string;
+  senderId: string;
+  senderName: string | null;
+  fromDriver: boolean;
+  body: string;
+  /** Envoyé à toute la flotte. */
+  broadcast: boolean;
+  readAt: string | null;
+  createdAt: string;
+};
+
+// ── Suivi GPS en direct des trajets ──────────────────────────────────────────
+
+/** Point GPS partagé par le chauffeur (vitesse en km/h, horodatage ISO UTC). */
+export type TripPositionPoint = {
+  lat: number;
+  lng: number;
+  speed: number | null;
+  at: string;
+};
+
+/** Dernière position et tracé récent d'un trajet (du plus ancien au plus récent). */
+export type TripPositions = {
+  tripId: string;
+  tripCode: string | null;
+  status: string;
+  vehicleId: string | null;
+  licensePlate: string | null;
+  /** null tant que le chauffeur n'a jamais partagé sa position. */
+  last: TripPositionPoint | null;
+  track: TripPositionPoint[];
+};
+
+/** Trajet en cours sur la carte de suivi de toute la flotte. */
+export type LiveTripPosition = {
+  tripId: string;
+  tripCode: string | null;
+  status: string;
+  fleetId: string;
+  vehicleId: string | null;
+  licensePlate: string | null;
+  driverId: string | null;
+  last: TripPositionPoint | null;
+  track: TripPositionPoint[];
 };

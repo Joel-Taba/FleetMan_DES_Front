@@ -1,6 +1,5 @@
 import { apiFetch } from "@/lib/api/mock-wrapper";
-import { getAccessToken } from "@/lib/auth/session";
-import { API_BASE, ApiError, unwrapApiData } from "@/lib/api/client";
+import { ApiError, authorizedFetch, unwrapApiData } from "@/lib/api/client";
 import { shouldInvalidateSession } from "@/lib/auth/session-guard";
 import { invalidateSession } from "@/lib/auth/invalidate-session";
 import type { AdminUserDetail } from "@/lib/api/types/admin";
@@ -45,10 +44,9 @@ export function changeMyPassword(currentPassword: string, newPassword: string) {
 export async function uploadMyProfilePicture(file: File): Promise<void> {
   const form = new FormData();
   form.append("file", file);
-  const token = getAccessToken();
-  const res = await fetch(`${API_BASE}/api/v1/account/picture`, {
+  // Renouvellement silencieux + rejeu sur 401 (comme apiFetch).
+  const res = await authorizedFetch("/api/v1/account/picture", {
     method: "POST",
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
     body: form,
   });
   if (res.status === 401) {

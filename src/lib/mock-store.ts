@@ -481,8 +481,8 @@ export function createDefaultMockDatabase(): MockDatabase {
   const alerts: AlertEventResponse[] = [
     { id: "al1", ruleId: "r1", ruleName: "Document expirant", title: "Assurance CE-456-AB", message: "Expire dans 7 jours", triggerType: "DOCUMENT", actionType: "NOTIFY", sourceEntityId: "v2", sourceEntityType: "VEHICLE", readStatus: "UNREAD", unread: true, sentAt: isoDaysAgo(0, 2), readAt: null },
     { id: "al2", ruleId: "r2", ruleName: "Incident ouvert", title: "Incident HIGH en cours", message: "Panne moteur SW-123-DL", triggerType: "INCIDENT", actionType: "NOTIFY", sourceEntityId: "i1", sourceEntityType: "INCIDENT", readStatus: "UNREAD", unread: true, sentAt: isoDaysAgo(1), readAt: null },
-    { id: "al3", ruleId: "r3", ruleName: "Conflit affectation", title: "Conflit détecté", message: "Véhicule LT-892-CE — 08h-12h", triggerType: "ASSIGNMENT", actionType: "NOTIFY", sourceEntityId: "a4", sourceEntityType: "ASSIGNMENT", readStatus: "READ", unread: false, sentAt: isoDaysAgo(0, 5), readAt: isoDaysAgo(0, 4) },
-    { id: "al4", ruleId: "r4", ruleName: "Maintenance due", title: "Maintenance prévue", message: "SU-118-RT — révision dans 5 jours", triggerType: "MAINTENANCE", actionType: "NOTIFY", sourceEntityId: "v9", sourceEntityType: "VEHICLE", readStatus: "UNREAD", unread: true, sentAt: isoDaysAgo(2), readAt: null },
+    { id: "al3", ruleId: "r3", ruleName: "Conflit affectation", title: "Conflit détecté", message: "Véhicule LT-892-CE · 08h-12h", triggerType: "ASSIGNMENT", actionType: "NOTIFY", sourceEntityId: "a4", sourceEntityType: "ASSIGNMENT", readStatus: "READ", unread: false, sentAt: isoDaysAgo(0, 5), readAt: isoDaysAgo(0, 4) },
+    { id: "al4", ruleId: "r4", ruleName: "Maintenance due", title: "Maintenance prévue", message: "SU-118-RT : révision dans 5 jours", triggerType: "MAINTENANCE", actionType: "NOTIFY", sourceEntityId: "v9", sourceEntityType: "VEHICLE", readStatus: "UNREAD", unread: true, sentAt: isoDaysAgo(2), readAt: null },
   ];
 
   const expiringDocuments: ExpiringDocumentDto[] = [
@@ -533,7 +533,7 @@ export function createDefaultMockDatabase(): MockDatabase {
     { id: "plan-essentiel", name: "Essentiel", description: "Pour les petites entreprises qui suivent leurs opérations terrain", maxFleets: 2, maxVehicles: 15, maxDrivers: 30, monthlyPrice: 15000, annualPrice: 150000, currency: "XAF", features: "Affectations, Documents, Opérations terrain, Plannings, Trajets", isActive: true, createdAt: isoDaysAgo(90), updatedAt: isoDaysAgo(10), sortOrder: 2, recommended: false },
     { id: "plan-pro", name: "Pro", description: "Pour les PME qui pilotent leur flotte par les indicateurs", maxFleets: 5, maxVehicles: 50, maxDrivers: 100, monthlyPrice: 45000, annualPrice: 450000, currency: "XAF", features: "Affectations, Alertes, Documents, Géofencing, KPI & Rapports, Opérations terrain, Plannings, Scoring conducteur, Trajets", isActive: true, createdAt: isoDaysAgo(90), updatedAt: isoDaysAgo(10), sortOrder: 3, recommended: true },
     { id: "plan-enterprise", name: "Entreprise", description: "Pour les grandes flottes, sans limite et avec accès API", maxFleets: 0, maxVehicles: 0, maxDrivers: 0, monthlyPrice: 120000, annualPrice: 1200000, currency: "XAF", features: "Accès API, Affectations, Alertes, Documents, Géofencing, KPI & Rapports, Opérations terrain, Plannings, Scoring conducteur, Trajets", isActive: true, createdAt: isoDaysAgo(90), updatedAt: isoDaysAgo(10), sortOrder: 4, recommended: false },
-    { id: "plan-legacy", name: "Legacy", description: "Ancien plan — désactivé", maxFleets: 2, maxVehicles: 20, maxDrivers: 30, monthlyPrice: 40000, annualPrice: null, currency: "XAF", features: "Fonctionnalités limitées", isActive: false, createdAt: isoDaysAgo(200), updatedAt: isoDaysAgo(30), sortOrder: 9, recommended: false },
+    { id: "plan-legacy", name: "Legacy", description: "Ancien plan : désactivé", maxFleets: 2, maxVehicles: 20, maxDrivers: 30, monthlyPrice: 40000, annualPrice: null, currency: "XAF", features: "Fonctionnalités limitées", isActive: false, createdAt: isoDaysAgo(200), updatedAt: isoDaysAgo(30), sortOrder: 9, recommended: false },
   ];
 
   const pendingSubscriptions: PendingSubscriptionRecord[] = [
@@ -1336,7 +1336,7 @@ export function buildActiveSubscriptions(db: MockDatabase): ActiveSubscriptionRe
       managerId,
       companyName: mgr && "companyName" in mgr ? (mgr.companyName ?? "") : "",
       email: mgr?.email ?? "",
-      planName: plan?.name ?? "—",
+      planName: plan?.name ?? "-",
       subscriptionStatus: sub.subscriptionStatus,
       subscriptionStart: sub.subscriptionStart,
       subscriptionEnd: sub.subscriptionEnd,

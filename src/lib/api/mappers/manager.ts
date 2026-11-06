@@ -37,7 +37,7 @@ export function isVehicleDispatchable(status: string | null | undefined): boolea
 }
 
 export function fleetNameById(fleets: FleetResponse[], fleetId: string) {
-  return fleets.find((f) => f.id === fleetId)?.name ?? "—";
+  return fleets.find((f) => f.id === fleetId)?.name ?? "-";
 }
 
 export function vehiclePlateById(vehicles: ApiVehicle[], vehicleId: string | null) {
@@ -65,7 +65,7 @@ export function driverInitials(driver: ApiDriver) {
 }
 
 export function formatTripDateTime(date: string, time: string | null) {
-  if (!date) return "—";
+  if (!date) return "-";
   const t = time ? time.slice(0, 5) : "";
   return `${new Date(date).toLocaleDateString(appLocale())}${t ? ` ${t}` : ""}`;
 }
@@ -80,11 +80,11 @@ export function tripDisplayDistance(trip: ApiTrip): number | null {
 
 export function formatTripDistance(trip: ApiTrip): string {
   const km = tripDisplayDistance(trip);
-  return km != null ? `${km} km` : "—";
+  return km != null ? `${km} km` : "-";
 }
 
 export function formatDateTime(iso: string | null) {
-  if (!iso) return "—";
+  if (!iso) return "-";
   return new Date(iso).toLocaleString(appLocale(), {
     day: "2-digit",
     month: "short",
@@ -94,20 +94,19 @@ export function formatDateTime(iso: string | null) {
 }
 
 export function formatRelativeTime(iso: string) {
-  const diff = Date.now() - new Date(iso).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 60) return `Il y a ${mins} min`;
+  const mins = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+  const format = new Intl.RelativeTimeFormat(appLocale(), { numeric: "auto" });
+  if (mins < 60) return format.format(-mins, "minute");
   const hours = Math.floor(mins / 60);
-  if (hours < 24) return `Il y a ${hours}h`;
-  const days = Math.floor(hours / 24);
-  return `Il y a ${days}j`;
+  if (hours < 24) return format.format(-hours, "hour");
+  return format.format(-Math.floor(hours / 24), "day");
 }
 
 export function tripStatusLabel(status: string) {
   const map: Record<string, string> = {
     SCHEDULED: "Créé",
     DEPARTED: "En cours",
-    ARRIVED: "Arrivé à destination",
+    ARRIVED: "Livraisons terminées",
     MISSED: "Manqué",
     ONGOING: "En cours",
     COMPLETED: "Terminé",

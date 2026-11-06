@@ -21,8 +21,12 @@ export function validateTripCreate(body: CreateTripBody): TripValidationResult {
   if (!body.startTime?.trim()) {
     return { ok: false, message: tr("L'heure de départ est obligatoire.") };
   }
-  if (!body.destinationLocation?.trim()) {
-    return { ok: false, message: tr("La destination est obligatoire.") };
+  const stops = body.stops ?? [];
+  if (stops.length === 0 && !body.destinationLocation?.trim()) {
+    return { ok: false, message: tr("La tournée doit compter au moins un arrêt.") };
+  }
+  if (stops.some((s) => !s.location?.trim())) {
+    return { ok: false, message: tr("Le lieu de chaque arrêt est obligatoire.") };
   }
   if (body.scheduledReturnDatetime) {
     const start = new Date(`${body.startDate}T${body.startTime.slice(0, 8)}`).getTime();

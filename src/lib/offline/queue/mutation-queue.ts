@@ -23,7 +23,7 @@ export async function enqueueMutation(
   input: EnqueueMutationInput
 ): Promise<MutationRecord> {
   if (!isOfflineDbAvailable()) {
-    throw new Error("IndexedDB indisponible — impossible d'enregistrer la mutation offline");
+    throw new Error("IndexedDB indisponible : impossible d'enregistrer la mutation offline");
   }
 
   const record: MutationRecord = {

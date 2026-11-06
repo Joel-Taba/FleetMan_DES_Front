@@ -36,7 +36,7 @@ export async function enqueueFileUpload(input: {
   linkedMutationId: string;
 }): Promise<FileUploadRecord> {
   if (!isOfflineDbAvailable()) {
-    throw new Error("IndexedDB indisponible — impossible de stocker le fichier");
+    throw new Error("IndexedDB indisponible : impossible de stocker le fichier");
   }
 
   const record: FileUploadRecord = {

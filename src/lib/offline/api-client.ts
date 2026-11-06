@@ -147,7 +147,17 @@ async function cacheGetResponse(path: string, data: unknown): Promise<void> {
           return id ? { id, payload: item } : null;
         })
         .filter((item): item is { id: string; payload: unknown } => item !== null);
-      if (items.length > 0) {
+      // Page unique qui couvre toute la liste : c'est l'état complet du serveur, on réconcilie
+      // (sinon un élément supprimé côté serveur restait affiché depuis le cache, et toute action
+      // dessus échouait avec « introuvable »).
+      const page = data as { number?: number; last?: boolean; totalElements?: number };
+      const completeList =
+        isExactListRoot(normalized) &&
+        (page.number ?? 0) === 0 &&
+        (page.last === true || (page.totalElements != null && page.totalElements <= items.length));
+      if (completeList) {
+        await replaceEntities(entityType, items);
+      } else if (items.length > 0) {
         await upsertEntities(entityType, items);
       }
       return;
@@ -313,7 +323,7 @@ export async function offlineApiFetch<T>(
 
   if (offlineActive && isMutationMethod(method) && !online) {
     if (!role) {
-      throw new ApiError("Hors ligne — connexion requise pour cette action.", 0);
+      throw new ApiError("Hors ligne : connexion requise pour cette action.", 0);
     }
     let body: unknown;
     if (fetchOptions.body) {
@@ -349,7 +359,7 @@ export async function offlineApiFetch<T>(
       return cached;
     }
     throw new ApiError(
-      "Hors ligne — aucune donnée en cache pour cette ressource. Connectez-vous pour synchroniser.",
+      "Hors ligne : aucune donnée en cache pour cette ressource. Connectez-vous pour synchroniser.",
       0
     );
   }

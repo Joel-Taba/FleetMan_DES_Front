@@ -1,5 +1,4 @@
-import { getAccessToken } from "@/lib/auth/session";
-import { API_BASE, ApiError, unwrapApiData } from "@/lib/api/client";
+import { ApiError, authorizedFetch, unwrapApiData } from "@/lib/api/client";
 import type { UploadFileResponse } from "@/lib/api/mock-wrapper";
 import { shouldInvalidateSession } from "@/lib/auth/session-guard";
 import { invalidateSession } from "@/lib/auth/invalidate-session";
@@ -59,14 +58,10 @@ async function uploadBlobToServer(
 ): Promise<UploadFileResponse> {
   const form = new FormData();
   form.append("file", blob, fileName);
-  const token = getAccessToken();
-  const res = await fetch(
-    `${API_BASE}/api/v1/files/upload?category=${encodeURIComponent(category)}`,
-    {
-      method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: form,
-    }
+  // Renouvellement silencieux + rejeu sur 401 (comme apiFetch).
+  const res = await authorizedFetch(
+    `/api/v1/files/upload?category=${encodeURIComponent(category)}`,
+    { method: "POST", body: form }
   );
 
   if (res.status === 401) {

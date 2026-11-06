@@ -5,6 +5,7 @@ import { useLiveQuery } from "dexie-react-hooks";
 import { useApiQuery } from "@/hooks/use-api-query";
 import { entityKey, getOfflineDb, isOfflineDbAvailable, type EntityType } from "@/lib/offline/db";
 import { useOfflineOptional } from "@/lib/offline/network/OfflineProvider";
+import { isEntityPayload } from "@/lib/offline/repositories/entity-store";
 
 export function useOfflineEntity<T>(
   entityType: EntityType,
@@ -19,7 +20,7 @@ export function useOfflineEntity<T>(
     async () => {
       if (!offlineReady || !isOfflineDbAvailable() || !id) return undefined;
       const row = await getOfflineDb().entities.get(entityKey(entityType, id));
-      return row?.payload as T | undefined;
+      return row && isEntityPayload(entityType, row.payload) ? (row.payload as T) : undefined;
     },
     [entityType, id, offlineReady]
   );

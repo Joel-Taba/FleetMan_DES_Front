@@ -73,5 +73,13 @@ export function parseNominatimReverse(
   };
 }
 
-/** Yaoundé — centre par défaut Cameroun */
+/** Yaoundé — centre par défaut des cartes centrées sur une ville. */
 export const DEFAULT_MAP_CENTER: [number, number] = [3.848, 11.502];
+
+/** Vue d'ensemble du Cameroun, pour les cartes sans élément à afficher. */
+export const CAMEROON_VIEW = { center: [5.7, 12.35] as [number, number], zoom: 6 };
+
+/** Coordonnées exploitables : un point absent ou (0, 0) n'est pas un lieu saisi. */
+export function hasCoordinates(lat: number | null | undefined, lng: number | null | undefined): boolean {
+  return lat != null && lng != null && Number.isFinite(lat) && Number.isFinite(lng) && !(lat === 0 && lng === 0);
+}

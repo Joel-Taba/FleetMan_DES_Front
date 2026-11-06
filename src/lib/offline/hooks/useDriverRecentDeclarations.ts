@@ -49,7 +49,7 @@ export function useDriverRecentDeclarations(limit = 5) {
         .map((item) => ({
           id: item.id,
           kind: "fuel" as const,
-          label: `Plein — ${item.quantity} L`,
+          label: `Plein · ${item.quantity} L`,
           status: "ENREGISTRÉ",
           at: item.rechargeDateTime,
         })),

@@ -52,7 +52,11 @@ export function ReauthModal() {
     }
   }, [open]);
 
-  const email = getCurrentUser()?.email ?? "";
+  const currentUser = getCurrentUser();
+  const email = currentUser?.email ?? "";
+  // Le Kernel authentifie par identifiant (username) ; l'email n'est plus accepté
+  // partout comme identifiant de connexion.
+  const identifier = currentUser?.username || email;
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -60,7 +64,7 @@ export function ReauthModal() {
     setSubmitting(true);
     setError(null);
     try {
-      const result = await loginRequest({ identifier: email, password });
+      const result = await loginRequest({ identifier, password });
       const previous = getSession();
       const merged: AuthSession = {
         accessToken: result.accessToken,
@@ -82,7 +86,7 @@ export function ReauthModal() {
 
   return (
     <Dialog open={open} onOpenChange={(next) => !next && handleCancel()}>
-      <DialogContent className="max-w-sm" onEscapeKeyDown={(e) => e.preventDefault()}>
+      <DialogContent className="sm:max-w-sm" onEscapeKeyDown={(e) => e.preventDefault()}>
         <DialogHeader>
           <div className="mx-auto mb-1 flex h-11 w-11 items-center justify-center rounded-full bg-amber-100 text-amber-600 dark:bg-amber-500/10">
             <AlertTriangle className="h-5 w-5" />

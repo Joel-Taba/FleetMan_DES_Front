@@ -1,6 +1,4 @@
-import { getAccessToken } from "@/lib/auth/session";
-import { refreshAccessToken } from "@/lib/auth/refresh";
-import { API_BASE, unwrapApiData } from "@/lib/api/client";
+import { authorizedFetch, unwrapApiData } from "@/lib/api/client";
 import type { MutationRecord } from "@/lib/offline/db";
 import type { PushMutationsResponse } from "@/lib/offline/sync/types";
 
@@ -9,10 +7,7 @@ type ApiEnvelope<T> = {
   data: T;
 };
 
-async function postMutations(
-  mutations: MutationRecord[],
-  token: string | null
-): Promise<Response> {
+async function postMutations(mutations: MutationRecord[]): Promise<Response> {
   const payload = {
     mutations: mutations.map((m) => ({
       clientMutationId: m.clientMutationId,
@@ -26,12 +21,10 @@ async function postMutations(
     })),
   };
 
-  return fetch(`${API_BASE}/api/v1/sync/mutations`, {
+  // Renouvellement silencieux + rejeu sur 401 (comme apiFetch).
+  return authorizedFetch("/api/v1/sync/mutations", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
   });
 }
@@ -39,16 +32,7 @@ async function postMutations(
 export async function pushSyncMutations(
   mutations: MutationRecord[]
 ): Promise<PushMutationsResponse> {
-  let token = getAccessToken();
-  let res = await postMutations(mutations, token);
-
-  if (res.status === 401) {
-    const refreshed = await refreshAccessToken();
-    if (refreshed) {
-      token = getAccessToken();
-      res = await postMutations(mutations, token);
-    }
-  }
+  const res = await postMutations(mutations);
 
   if (!res.ok) {
     const message = await res.text();

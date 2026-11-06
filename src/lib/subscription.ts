@@ -71,7 +71,7 @@ export function planValidationErrors(input: {
 
 /** Date du jour (AAAA-MM-JJ ou ISO) au format local, sans l'heure. */
 export function formatDay(value: string | null | undefined): string {
-  if (!value) return "—";
+  if (!value) return "-";
   const date = new Date(value.length === 10 ? `${value}T00:00:00` : value);
   return Number.isNaN(date.getTime()) ? value : date.toLocaleDateString();
 }

@@ -9,4 +9,6 @@ export type NavItem = {
   href: string;
   icon: string;
   featureKey?: string;
+  /** Rubrique du menu ; l'en-tête s'affiche au changement de rubrique. */
+  section?: string;
 };

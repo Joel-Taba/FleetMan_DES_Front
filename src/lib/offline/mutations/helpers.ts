@@ -57,22 +57,17 @@ export async function executeOfflineMutation<TBody, TResult>(
   const clientEntityId =
     config.clientEntityId ?? (needsOptimisticId ? newClientEntityId() : undefined);
 
-  if (offlineActive && role && config.beforeOffline) {
-    await config.beforeOffline();
-  }
-
-  if (
-    offlineActive &&
-    role &&
-    config.entityType &&
-    clientEntityId &&
-    config.optimistic
-  ) {
-    const optimistic = config.optimistic(clientEntityId);
-    await upsertEntity(config.entityType, clientEntityId, optimistic, config.entityExtras);
-  }
-
+  // Hors ligne seulement : la modification locale anticipe une action mise en file. En ligne, le
+  // cache n'est touché qu'après l'accord du serveur ; sinon une action refusée (suppression d'un
+  // véhicule en trajet, doublon…) restait appliquée à l'écran malgré le message d'erreur.
   if (offlineActive && role && !online) {
+    if (config.beforeOffline) {
+      await config.beforeOffline();
+    }
+    if (config.entityType && clientEntityId && config.optimistic) {
+      const optimistic = config.optimistic(clientEntityId);
+      await upsertEntity(config.entityType, clientEntityId, optimistic, config.entityExtras);
+    }
     await enqueueMutation({
       role,
       method: config.method,
@@ -98,6 +93,10 @@ export async function executeOfflineMutation<TBody, TResult>(
 
   const result = await apiFetch<TResult>(config.path, fetchOptions);
 
+  if (offlineActive && role && config.beforeOffline) {
+    await config.beforeOffline();
+  }
+
   if (offlineActive && role && config.entityType && result) {
     const serverId = extractEntityId(result);
     if (serverId) {
@@ -121,11 +120,8 @@ export async function executeOfflineDelete(
   const online = readBrowserOnline();
   const clientMutationId = createClientId();
 
-  if (offlineActive && role) {
-    await deleteEntity(entityType, entityId);
-  }
-
   if (offlineActive && role && !online) {
+    await deleteEntity(entityType, entityId);
     await enqueueMutation({
       role,
       method: "DELETE",
@@ -135,9 +131,13 @@ export async function executeOfflineDelete(
     return;
   }
 
+  // En ligne : retrait du cache seulement si le serveur accepte la suppression.
   await apiFetch<void>(path, {
     method: "DELETE",
     headers: { "Idempotency-Key": clientMutationId },
     clientMutationId,
   });
+  if (offlineActive && role) {
+    await deleteEntity(entityType, entityId);
+  }
 }

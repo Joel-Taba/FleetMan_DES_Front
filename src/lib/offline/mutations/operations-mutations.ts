@@ -18,6 +18,8 @@ export type CreateIncidentInput = {
   occurredAt?: string;
   vehicleDrivable?: boolean;
   locationLabel?: string;
+  latitude?: number;
+  longitude?: number;
   injuries?: boolean;
   injuriesCount?: number;
   thirdPartyInvolved?: boolean;
@@ -34,6 +36,13 @@ export type CreateMaintenanceInput = {
   vehicleId: string;
   driverId?: string;
   locationName?: string;
+  /** Statut initial (gestionnaire) : PLANNED, IN_PROGRESS ou COMPLETED ; une demande du chauffeur est REQUESTED. */
+  status?: string;
+  maintenanceType?: string;
+  urgent?: boolean;
+  plannedAt?: string;
+  latitude?: number;
+  longitude?: number;
 };
 
 export type CreateFuelRechargeInput = {
@@ -41,6 +50,13 @@ export type CreateFuelRechargeInput = {
   price: number;
   vehicleId: string;
   stationName?: string;
+  driverId?: string;
+  odometerKm?: number;
+  latitude?: number;
+  longitude?: number;
+  receiptUrl?: string;
+  receiptName?: string;
+  receiptMime?: string;
 };
 
 export async function createIncidentOfflineAware(

@@ -37,7 +37,7 @@ export type LatLng = [number, number];
 export const mockTripsHistory = [
   { id: "1", dateStart: "04 Juin 2026", timeStart: "08:15", dateEnd: "04 Juin 2026", timeEnd: "12:40", driver: "André Mbarga", vehicle: "LT-892-CE", distance: 124, duration: "4h 25m", status: "COMPLETED", from: "Yaoundé", to: "Mbalmayo", fromCoord: [3.848, 11.502] as LatLng, toCoord: [3.516, 11.502] as LatLng },
   { id: "2", dateStart: "03 Juin 2026", timeStart: "14:00", dateEnd: "03 Juin 2026", timeEnd: "18:30", driver: "Claire Ndjock", vehicle: "SW-123-DL", distance: 89, duration: "4h 30m", status: "COMPLETED", from: "Douala", to: "Edéa", fromCoord: [4.051, 9.768] as LatLng, toCoord: [3.8, 10.133] as LatLng },
-  { id: "3", dateStart: "02 Juin 2026", timeStart: "09:00", dateEnd: "—", timeEnd: "—", driver: "Marc Tchinda", vehicle: "CE-456-AB", distance: 0, duration: "—", status: "CANCELLED", from: "Bafoussam", to: "Bamenda", fromCoord: [5.478, 10.418] as LatLng, toCoord: [5.96, 10.146] as LatLng },
+  { id: "3", dateStart: "02 Juin 2026", timeStart: "09:00", dateEnd: "-", timeEnd: "-", driver: "Marc Tchinda", vehicle: "CE-456-AB", distance: 0, duration: "-", status: "CANCELLED", from: "Bafoussam", to: "Bamenda", fromCoord: [5.478, 10.418] as LatLng, toCoord: [5.96, 10.146] as LatLng },
 ];
 
 export function getTripDetail(id: string) {
@@ -60,9 +60,9 @@ export const mockTripsOngoing = [
 ];
 
 export const mockSchedules = [
-  { id: "1", title: "Planning semaine 10-16 Juin", period: "10 Juin — 16 Juin 2026", status: "ACTIVE", assignments: 24, createdAt: "01 Juin 2026" },
-  { id: "2", title: "Planning Mai S2", period: "17 Mai — 31 Mai 2026", status: "PUBLISHED", assignments: 18, createdAt: "10 Mai 2026" },
-  { id: "3", title: "Brouillon Juillet", period: "01 Juil — 07 Juil 2026", status: "DRAFT", assignments: 0, createdAt: "03 Juin 2026" },
+  { id: "1", title: "Planning semaine 10-16 Juin", period: "10 Juin → 16 Juin 2026", status: "ACTIVE", assignments: 24, createdAt: "01 Juin 2026" },
+  { id: "2", title: "Planning Mai S2", period: "17 Mai → 31 Mai 2026", status: "PUBLISHED", assignments: 18, createdAt: "10 Mai 2026" },
+  { id: "3", title: "Brouillon Juillet", period: "01 Juil → 07 Juil 2026", status: "DRAFT", assignments: 0, createdAt: "03 Juin 2026" },
 ];
 
 export function getScheduleDetail(id: string) {
@@ -119,16 +119,16 @@ export const mockKpiTrend = [
 ];
 
 export const mockNotifications = [
-  { id: "1", type: "incident", subject: "Incident MEDIUM", detail: "Véhicule AB-123 — freinage brusque", time: "Il y a 2h", read: false },
-  { id: "2", type: "document", subject: "Document expire bientôt", detail: "Assurance CE-456 — J-7", time: "Il y a 5h", read: false },
-  { id: "3", type: "maintenance", subject: "Maintenance planifiée", detail: "SW-123-DL — vidange demain", time: "Hier 14h30", read: true },
-  { id: "4", type: "geofence", subject: "Sortie de zone", detail: "LT-892-CE — Dépôt Yaoundé", time: "Hier 09h00", read: true },
+  { id: "1", type: "incident", subject: "Incident MEDIUM", detail: "Véhicule AB-123 : freinage brusque", time: "Il y a 2h", read: false },
+  { id: "2", type: "document", subject: "Document expire bientôt", detail: "Assurance CE-456 · J-7", time: "Il y a 5h", read: false },
+  { id: "3", type: "maintenance", subject: "Maintenance planifiée", detail: "SW-123-DL : vidange demain", time: "Hier 14h30", read: true },
+  { id: "4", type: "geofence", subject: "Sortie de zone", detail: "LT-892-CE · Dépôt Yaoundé", time: "Hier 09h00", read: true },
   { id: "5", type: "kpi", subject: "KPI hebdomadaire", detail: "Rapport disponible", time: "Il y a 2j", read: true },
 ];
 
 export const mockIncidents = [
   { id: "1", date: "04 Juin 10:15", vehicle: "LT-892-CE", driver: "André Mbarga", severity: "MEDIUM", description: "Rayure latérale parking", status: "OPEN", cost: null },
-  { id: "2", date: "03 Juin 16:40", vehicle: "AB-789-YA", driver: "—", severity: "CRITICAL", description: "Panne moteur autoroute", status: "IN_PROGRESS", cost: 450000 },
+  { id: "2", date: "03 Juin 16:40", vehicle: "AB-789-YA", driver: "-", severity: "CRITICAL", description: "Panne moteur autoroute", status: "IN_PROGRESS", cost: 450000 },
 ];
 
 export const mockMaintenances = [
