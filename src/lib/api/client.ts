@@ -9,7 +9,7 @@ import {
 } from "@/lib/auth/session";
 import { refreshSession, tryProactiveRefresh, type RefreshOutcome } from "@/lib/auth/refresh";
 import { isAccountRevokedCode, shouldInvalidateSession } from "@/lib/auth/session-guard";
-import { invalidateSession } from "@/lib/auth/invalidate-session";
+import { invalidateSession, recoverSession } from "@/lib/auth/invalidate-session";
 import { tr } from "@/lib/i18n-messages";
 
 const API_BASE =
@@ -134,13 +134,39 @@ async function fetchWithAuth(
   return { res, refreshOutcome };
 }
 
+type RecoveredFetchResult = AuthorizedFetchResult & {
+  /** L'échec d'authentification a déjà été traité (session rétablie ou fermée). */
+  handled?: boolean;
+};
+
+/**
+ * Appel authentifié qui, si la session est refusée, attend son rétablissement
+ * (refresh silencieux ou reconnexion dans <ReauthModal />) puis rejoue l'appel
+ * une fois : la page reçoit ses données au lieu d'une erreur « session expirée »
+ * qui resterait affichée après la reconnexion.
+ */
+async function fetchWithRecovery(
+  path: string,
+  options: RequestInit,
+  redirect: boolean
+): Promise<RecoveredFetchResult> {
+  const first = await fetchWithAuth(path, options, true);
+  if (first.res.ok || !redirect || first.refreshOutcome === "transient") return first;
+  const body = await parseErrorBody(first.res.clone());
+  const message = errorMessageFromBody(first.res.status, body);
+  if (!isAuthFailure(first.res.status, body, message)) return first;
+  const code = typeof body.code === "string" ? body.code : undefined;
+  if (!(await recoverSession(true, message, code))) return { ...first, handled: true };
+  return fetchWithAuth(path, options, true);
+}
+
 /**
  * `fetch` authentifié avec renouvellement silencieux + rejeu sur 401, pour les
  * appels qui ont besoin de la `Response` brute (upload, export, sync…).
  * `path` peut être relatif à l'API ou une URL absolue.
  */
 export async function authorizedFetch(path: string, options: RequestInit = {}): Promise<Response> {
-  return (await fetchWithAuth(path, options, true)).res;
+  return (await fetchWithRecovery(path, options, true)).res;
 }
 
 export type ApiFetchOptions = {
@@ -153,11 +179,12 @@ function handleAuthFailure(
   redirect: boolean,
   refreshOutcome?: RefreshOutcome,
   status = 401,
-  code?: string
+  code?: string,
+  handled = false
 ): never {
   // Incident réseau pendant le renouvellement : la session reste utilisable,
   // aucune invite de reconnexion (le prochain appel réessaiera).
-  if (refreshOutcome !== "transient" || isAccountRevokedCode(code)) {
+  if (!handled && (refreshOutcome !== "transient" || isAccountRevokedCode(code))) {
     invalidateSession(redirect, message, code);
   }
   throw new ApiError(message || tr("Session expirée. Veuillez vous reconnecter."), status, code);
@@ -171,13 +198,14 @@ function handleAuthFailure(
 export async function throwApiError(
   res: Response,
   redirectOnAuthFailure = true,
-  refreshOutcome?: RefreshOutcome
+  refreshOutcome?: RefreshOutcome,
+  handled = false
 ): Promise<never> {
   const body = await parseErrorBody(res);
   const message = errorMessageFromBody(res.status, body);
   const code = typeof body.code === "string" ? body.code : undefined;
   if (isAuthFailure(res.status, body, message)) {
-    handleAuthFailure(message, redirectOnAuthFailure, refreshOutcome, res.status, code);
+    handleAuthFailure(message, redirectOnAuthFailure, refreshOutcome, res.status, code, handled);
   }
   throw new ApiError(message, res.status, code);
 }
@@ -189,10 +217,12 @@ export async function apiFetch<T>(
   fetchOptions: ApiFetchOptions = {}
 ): Promise<T> {
   const redirectOnAuthFailure = fetchOptions.redirectOnAuthFailure ?? true;
-  const { res, refreshOutcome } = await fetchWithAuth(path, options, auth);
+  const { res, refreshOutcome, handled }: RecoveredFetchResult = auth
+    ? await fetchWithRecovery(path, options, redirectOnAuthFailure)
+    : await fetchWithAuth(path, options, false);
 
   if (!res.ok) {
-    if (auth) await throwApiError(res, redirectOnAuthFailure, refreshOutcome);
+    if (auth) await throwApiError(res, redirectOnAuthFailure, refreshOutcome, handled);
     const body = await parseErrorBody(res);
     const message = errorMessageFromBody(res.status, body);
     throw new ApiError(message, res.status, typeof body.code === "string" ? body.code : undefined);
@@ -269,8 +299,8 @@ export async function resetPasswordRequest(
  * URL `blob:` (voir lib/files/secure-file.ts).
  */
 export async function apiFetchBlob(path: string): Promise<Blob> {
-  const { res, refreshOutcome } = await fetchWithAuth(path, { method: "GET" }, true);
-  if (!res.ok) await throwApiError(res, true, refreshOutcome);
+  const { res, refreshOutcome, handled } = await fetchWithRecovery(path, { method: "GET" }, true);
+  if (!res.ok) await throwApiError(res, true, refreshOutcome, handled);
   return res.blob();
 }
 
@@ -282,10 +312,12 @@ export async function apiFetchFormData<T>(
   fetchOptions: ApiFetchOptions = {}
 ): Promise<T> {
   const redirectOnAuthFailure = fetchOptions.redirectOnAuthFailure ?? true;
-  const { res, refreshOutcome } = await fetchWithAuth(path, { method: "POST", body: form }, auth);
+  const { res, refreshOutcome, handled }: RecoveredFetchResult = auth
+    ? await fetchWithRecovery(path, { method: "POST", body: form }, redirectOnAuthFailure)
+    : await fetchWithAuth(path, { method: "POST", body: form }, false);
 
   if (!res.ok) {
-    if (auth) await throwApiError(res, redirectOnAuthFailure, refreshOutcome);
+    if (auth) await throwApiError(res, redirectOnAuthFailure, refreshOutcome, handled);
     const body = await parseErrorBody(res);
     throw new ApiError(errorMessageFromBody(res.status, body), res.status);
   }
