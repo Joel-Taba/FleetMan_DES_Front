@@ -6,7 +6,7 @@ export const MAP_TILES = {
   url: "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
   options: {
     maxZoom: 19,
-    attribution: 'Tiles &copy; <a href="https://www.esri.com">Esri</a> &mdash; Esri, HERE, Garmin, &copy; OpenStreetMap',
+    attribution: 'Tiles &copy; <a href="https://www.esri.com">Esri</a> | Esri, HERE, Garmin, &copy; OpenStreetMap',
   },
 };
 
