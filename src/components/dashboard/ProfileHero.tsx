@@ -117,7 +117,16 @@ export function ProfileAvatar({
   return (
     <div className="relative">
       {photoUrl ? (
-        <SecureImage src={photoUrl} alt="" className="h-24 w-24 rounded-2xl object-cover shadow-lg ring-4 ring-card sm:h-28 sm:w-28" />
+        <SecureImage
+          src={photoUrl}
+          alt=""
+          className="h-24 w-24 rounded-2xl object-cover shadow-lg ring-4 ring-card sm:h-28 sm:w-28"
+          fallback={
+            <div className="flex h-24 w-24 items-center justify-center rounded-2xl bg-card bg-gradient-to-br from-primary/10 to-primary/25 font-display text-3xl font-bold text-primary shadow-lg ring-4 ring-card sm:h-28 sm:w-28">
+              {initials}
+            </div>
+          }
+        />
       ) : (
         <div className="flex h-24 w-24 items-center justify-center rounded-2xl bg-card bg-gradient-to-br from-primary/10 to-primary/25 font-display text-3xl font-bold text-primary shadow-lg ring-4 ring-card sm:h-28 sm:w-28">
           {initials}

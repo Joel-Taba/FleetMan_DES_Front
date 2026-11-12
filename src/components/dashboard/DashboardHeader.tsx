@@ -154,6 +154,11 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
                   width={36}
                   height={36}
                   className="h-full w-full object-cover"
+                  fallback={
+                    <span className="flex h-full w-full items-center justify-center bg-gradient-to-br from-primary to-sky-400 text-sm font-semibold text-white">
+                      {initials}
+                    </span>
+                  }
                 />
               ) : (
                 initials
