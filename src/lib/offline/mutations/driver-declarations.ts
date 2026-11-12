@@ -9,17 +9,18 @@ import { findMyDriverProfileFromCache } from "@/lib/offline/driver-lookup";
 import { executeOfflineMutation } from "@/lib/offline/mutations/helpers";
 import { getEntity, upsertEntity } from "@/lib/offline/repositories/entity-store";
 import type { ApiVehicle } from "@/lib/api/types/manager";
+import { tr } from "@/lib/i18n-messages";
 
 async function resolveDriverContext() {
   const user = getCurrentUser();
   if (!user?.id) {
-    throw new Error("Session chauffeur introuvable.");
+    throw new Error(tr("Session chauffeur introuvable."));
   }
 
   const cachedProfile = await findMyDriverProfileFromCache(user.id);
   const vehicleId = cachedProfile?.assignedVehicleId;
   if (!vehicleId) {
-    throw new Error("Aucun véhicule assigné : impossible d'enregistrer la déclaration.");
+    throw new Error(tr("Aucun véhicule assigné : impossible d'enregistrer la déclaration."));
   }
 
   return { driverId: user.id, vehicleId };

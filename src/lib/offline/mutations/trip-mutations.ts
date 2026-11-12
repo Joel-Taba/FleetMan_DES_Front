@@ -12,6 +12,7 @@ import {
 } from "@/lib/offline/trip-lookup";
 import { isOfflineModeEnabled } from "@/lib/offline/api-client";
 import { readBrowserOnline } from "@/lib/offline/network/online";
+import { tr } from "@/lib/i18n-messages";
 
 function buildOptimisticTrip(
   clientEntityId: string,
@@ -130,7 +131,7 @@ export async function fetchTripByCodeOfflineAware(code: string): Promise<ApiTrip
   if (offlineActive && !online) {
     const found = await findTripByCodeFromCache(code);
     if (!found) {
-      throw new Error("Aucun trajet trouvé avec ce code.");
+      throw new Error(tr("Aucun trajet trouvé avec ce code."));
     }
     return found;
   }

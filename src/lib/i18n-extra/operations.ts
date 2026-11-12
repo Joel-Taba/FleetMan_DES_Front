@@ -1,5 +1,11 @@
 /** Traductions du domaine « operations » (clé = texte français). Fusionnées par lib/i18n-messages.ts. */
 export const EN: Record<string, string> = {
+  "Session chauffeur introuvable.": "Driver session not found.",
+  "Titre et flotte sont obligatoires.": "Title and fleet are required.",
+  "Flotte, véhicule et conducteur sont obligatoires.": "Fleet, vehicle and driver are required.",
+  "Aucun trajet trouvé avec ce code.": "No trip found with this code.",
+  "Véhicule et objet sont obligatoires.": "Vehicle and subject are required.",
+  "Véhicule, quantité et prix sont obligatoires.": "Vehicle, quantity and price are required.",
   "Activité de votre entreprise.": "Your company's activity.",
   "Annuler la maintenance": "Cancel the maintenance",
   "Aucune déclaration de plein ou de maintenance pour le moment.": "No fuel or maintenance declaration yet.",
@@ -123,6 +129,12 @@ export const EN: Record<string, string> = {
 };
 
 export const DE: Record<string, string> = {
+  "Session chauffeur introuvable.": "Fahrersitzung nicht gefunden.",
+  "Titre et flotte sont obligatoires.": "Titel und Flotte sind erforderlich.",
+  "Flotte, véhicule et conducteur sont obligatoires.": "Flotte, Fahrzeug und Fahrer sind erforderlich.",
+  "Aucun trajet trouvé avec ce code.": "Keine Fahrt mit diesem Code gefunden.",
+  "Véhicule et objet sont obligatoires.": "Fahrzeug und Betreff sind erforderlich.",
+  "Véhicule, quantité et prix sont obligatoires.": "Fahrzeug, Menge und Preis sind erforderlich.",
   "Activité de votre entreprise.": "Aktivität Ihres Unternehmens.",
   "Annuler la maintenance": "Wartung stornieren",
   "Aucune déclaration de plein ou de maintenance pour le moment.": "Noch keine Tank- oder Wartungsmeldung.",
@@ -246,6 +258,12 @@ export const DE: Record<string, string> = {
 };
 
 export const ES: Record<string, string> = {
+  "Session chauffeur introuvable.": "Sesión del conductor no encontrada.",
+  "Titre et flotte sont obligatoires.": "El título y la flota son obligatorios.",
+  "Flotte, véhicule et conducteur sont obligatoires.": "La flota, el vehículo y el conductor son obligatorios.",
+  "Aucun trajet trouvé avec ce code.": "No se encontró ningún trayecto con este código.",
+  "Véhicule et objet sont obligatoires.": "El vehículo y el asunto son obligatorios.",
+  "Véhicule, quantité et prix sont obligatoires.": "El vehículo, la cantidad y el precio son obligatorios.",
   "Activité de votre entreprise.": "Actividad de su empresa.",
   "Annuler la maintenance": "Cancelar el mantenimiento",
   "Aucune déclaration de plein ou de maintenance pour le moment.": "Todavía no hay declaraciones de repostaje ni de mantenimiento.",

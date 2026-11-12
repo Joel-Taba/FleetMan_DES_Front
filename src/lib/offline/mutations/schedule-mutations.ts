@@ -1,6 +1,7 @@
 import type { ScheduleResponse } from "@/lib/api/types/manager";
 import { executeOfflineMutation } from "@/lib/offline/mutations/helpers";
 import { getEntity, upsertEntity } from "@/lib/offline/repositories/entity-store";
+import { tr } from "@/lib/i18n-messages";
 
 export type CreateScheduleInput = {
   fleetId: string;
@@ -33,7 +34,7 @@ export async function createScheduleOfflineAware(
   body: CreateScheduleInput
 ): Promise<ScheduleResponse> {
   if (!body.title.trim() || !body.fleetId) {
-    throw new Error("Titre et flotte sont obligatoires.");
+    throw new Error(tr("Titre et flotte sont obligatoires."));
   }
   return executeOfflineMutation({
     method: "POST",

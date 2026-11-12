@@ -2,6 +2,7 @@ import type { AssignmentResponse } from "@/lib/api/types/manager";
 import type { ShiftChangeBody } from "@/lib/api/manager";
 import { executeOfflineMutation } from "@/lib/offline/mutations/helpers";
 import { getEntity, upsertEntity } from "@/lib/offline/repositories/entity-store";
+import { tr } from "@/lib/i18n-messages";
 
 export type CreateAssignmentInput = {
   scheduleId?: string;
@@ -39,7 +40,7 @@ export async function createAssignmentOfflineAware(
   body: CreateAssignmentInput
 ): Promise<AssignmentResponse> {
   if (!body.fleetId || !body.vehicleId || !body.driverId) {
-    throw new Error("Flotte, véhicule et conducteur sont obligatoires.");
+    throw new Error(tr("Flotte, véhicule et conducteur sont obligatoires."));
   }
   return executeOfflineMutation({
     method: "POST",

@@ -7,6 +7,7 @@ import type {
   AssignmentResponse,
   PageResponse,
 } from "@/lib/api/types/manager";
+import { tr } from "@/lib/i18n-messages";
 
 async function fetchPage<T>(path: string): Promise<PageResponse<T>> {
   return apiFetch<PageResponse<T>>(path);
@@ -15,7 +16,7 @@ async function fetchPage<T>(path: string): Promise<PageResponse<T>> {
 export function fetchMyDriverProfile() {
   const user = getCurrentUser();
   if (!user?.id) {
-    throw new Error("Session chauffeur introuvable.");
+    throw new Error(tr("Session chauffeur introuvable."));
   }
   return apiFetch<ApiDriver>(`/api/v1/drivers/${user.id}`);
 }

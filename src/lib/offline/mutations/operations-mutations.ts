@@ -5,6 +5,7 @@ import type {
 } from "@/lib/api/types/manager";
 import { executeOfflineMutation } from "@/lib/offline/mutations/helpers";
 import { getEntity, upsertEntity } from "@/lib/offline/repositories/entity-store";
+import { tr } from "@/lib/i18n-messages";
 
 export type CreateIncidentInput = {
   type: string;
@@ -62,7 +63,7 @@ export type CreateFuelRechargeInput = {
 export async function createIncidentOfflineAware(
   body: CreateIncidentInput
 ): Promise<IncidentResponse> {
-  if (!body.vehicleId) throw new Error("Le véhicule est obligatoire.");
+  if (!body.vehicleId) throw new Error(tr("Le véhicule est obligatoire."));
   return executeOfflineMutation({
     method: "POST",
     path: "/api/v1/operations/incidents",
@@ -91,7 +92,7 @@ export async function createMaintenanceOfflineAware(
   body: CreateMaintenanceInput
 ): Promise<MaintenanceResponse> {
   if (!body.vehicleId || !body.subject.trim()) {
-    throw new Error("Véhicule et objet sont obligatoires.");
+    throw new Error(tr("Véhicule et objet sont obligatoires."));
   }
   return executeOfflineMutation({
     method: "POST",
@@ -116,7 +117,7 @@ export async function createFuelRechargeOfflineAware(
   body: CreateFuelRechargeInput
 ): Promise<FuelRechargeResponse> {
   if (!body.vehicleId || body.quantity <= 0 || body.price < 0) {
-    throw new Error("Véhicule, quantité et prix sont obligatoires.");
+    throw new Error(tr("Véhicule, quantité et prix sont obligatoires."));
   }
   return executeOfflineMutation({
     method: "POST",
