@@ -13,7 +13,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { loginRequest } from "@/lib/api/mock-wrapper";
+import { ApiError, loginRequest } from "@/lib/api/mock-wrapper";
 import { getCurrentUser, getSession, saveSession } from "@/lib/auth/session";
 import type { AuthSession } from "@/lib/auth/types";
 import { registerReauthListener, resolveReauth, unregisterReauthListener } from "@/lib/auth/reauth-bus";
@@ -73,8 +73,13 @@ export function ReauthModal() {
       };
       saveSession(merged);
       resolveReauth(true);
-    } catch {
-      setError(t("Mot de passe incorrect. Réessayez."));
+    } catch (err) {
+      // 401 = mauvais mot de passe ; sinon (compte bloqué, service indisponible…) le motif du serveur.
+      setError(
+        err instanceof ApiError && err.status !== 401 && err.message
+          ? err.message
+          : t("Mot de passe incorrect. Réessayez.")
+      );
     } finally {
       setSubmitting(false);
     }
@@ -99,8 +104,8 @@ export function ReauthModal() {
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-1.5">
-            <Label htmlFor="reauth-email">{t("Adresse e-mail")}</Label>
-            <Input id="reauth-email" value={email} disabled readOnly />
+            <Label htmlFor="reauth-email">{t("Identifiant Yowyob ou email")}</Label>
+            <Input id="reauth-email" value={identifier} disabled readOnly />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="reauth-password">{t("Mot de passe")}</Label>
