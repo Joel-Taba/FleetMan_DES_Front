@@ -78,9 +78,9 @@ export function PricingSection() {
               const months = annualFreeMonths(plan);
               const included = plan.includedFeatures ?? [];
               const limits = [
-                limitLabel(plan.maxFleets, "flotte", "flottes"),
-                limitLabel(plan.maxVehicles, "véhicule", "véhicules"),
-                limitLabel(plan.maxDrivers, "conducteur", "conducteurs"),
+                limitLabel(plan.maxFleets, "flotte", "flottes", "Flottes illimitées"),
+                limitLabel(plan.maxVehicles, "véhicule", "véhicules", "Véhicules illimités"),
+                limitLabel(plan.maxDrivers, "conducteur", "conducteurs", "Conducteurs illimités"),
               ];
               const highlight = !!plan.recommended;
               return (

@@ -281,15 +281,15 @@ export function SubscriptionPlansPage() {
                   <div className="space-y-2 rounded-lg bg-muted/40 p-3 text-sm">
                     <div className="flex items-center gap-2">
                       <Truck className="h-4 w-4 text-muted-foreground" />
-                      <span>{limitLabel(plan.maxFleets, "flotte", "flottes")}</span>
+                      <span>{limitLabel(plan.maxFleets, "flotte", "flottes", "Flottes illimitées")}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <Car className="h-4 w-4 text-muted-foreground" />
-                      <span>{limitLabel(plan.maxVehicles, "véhicule", "véhicules")}</span>
+                      <span>{limitLabel(plan.maxVehicles, "véhicule", "véhicules", "Véhicules illimités")}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <Users className="h-4 w-4 text-muted-foreground" />
-                      <span>{limitLabel(plan.maxDrivers, "conducteur", "conducteurs")}</span>
+                      <span>{limitLabel(plan.maxDrivers, "conducteur", "conducteurs", "Conducteurs illimités")}</span>
                     </div>
                   </div>
 

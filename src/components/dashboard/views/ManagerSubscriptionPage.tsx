@@ -291,9 +291,9 @@ export function ManagerSubscriptionPage() {
                     )}
                   </div>
                   <ul className="space-y-1 text-muted-foreground">
-                    <li>{limitLabel(plan.maxFleets, "flotte", "flottes")}</li>
-                    <li>{limitLabel(plan.maxVehicles, "véhicule", "véhicules")}</li>
-                    <li>{limitLabel(plan.maxDrivers, "conducteur", "conducteurs")}</li>
+                    <li>{limitLabel(plan.maxFleets, "flotte", "flottes", "Flottes illimitées")}</li>
+                    <li>{limitLabel(plan.maxVehicles, "véhicule", "véhicules", "Véhicules illimités")}</li>
+                    <li>{limitLabel(plan.maxDrivers, "conducteur", "conducteurs", "Conducteurs illimités")}</li>
                   </ul>
                   <ul className="flex-1 space-y-1">
                     {PLAN_FEATURE_KEYS.map((key) => {

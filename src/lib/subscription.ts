@@ -32,9 +32,12 @@ export function formatAmount(amount: number, currency = "XAF"): string {
   return `${Math.round(amount).toLocaleString(appLocale())} ${currency}`;
 }
 
-/** « Illimité » pour 0 (ou ancienne convention 999), sinon « n libellé(s) ». */
-export function limitLabel(value: number, singular: string, plural: string): string {
-  if (!value || value >= 999) return tr("Illimité");
+/**
+ * « n libellé(s) », ou pour 0 (ancienne convention 999) le libellé illimité de la ressource
+ * (ex. « Flottes illimitées ») : un « Illimité » seul ne dit pas ce qui est illimité.
+ */
+export function limitLabel(value: number, singular: string, plural: string, unlimited = "Illimité"): string {
+  if (!value || value >= 999) return tr(unlimited);
   return `${value} ${tr(value > 1 ? plural : singular)}`;
 }
 
