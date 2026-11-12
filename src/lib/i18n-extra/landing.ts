@@ -1,5 +1,10 @@
 /** Traductions de la page d'accueil publique (clé = texte français). */
 export const EN: Record<string, string> = {
+  "Connexion...": "Signing in...",
+  "Pas encore de compte ?": "No account yet?",
+  "Identifiants incorrects. Vérifiez votre identifiant et mot de passe.": "Incorrect credentials. Check your ID and password.",
+  "Le service d'authentification est temporairement indisponible. Vérifiez votre connexion internet et réessayez.": "The authentication service is temporarily unavailable. Check your internet connection and try again.",
+  "Impossible de joindre le serveur. Vérifiez votre connexion internet et réessayez.": "Unable to reach the server. Check your internet connection and try again.",
   "Gestion de flotte pour le Cameroun et l'Afrique centrale": "Fleet management for Cameroon and Central Africa",
   "Chaque camion, chaque chauffeur, chaque livraison.": "Every truck, every driver, every delivery.",
   "Sous vos yeux.": "Right before your eyes.",
@@ -92,6 +97,11 @@ export const EN: Record<string, string> = {
 };
 
 export const DE: Record<string, string> = {
+  "Connexion...": "Anmeldung läuft...",
+  "Pas encore de compte ?": "Noch kein Konto?",
+  "Identifiants incorrects. Vérifiez votre identifiant et mot de passe.": "Falsche Zugangsdaten. Prüfen Sie Kennung und Passwort.",
+  "Le service d'authentification est temporairement indisponible. Vérifiez votre connexion internet et réessayez.": "Der Anmeldedienst ist vorübergehend nicht verfügbar. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
+  "Impossible de joindre le serveur. Vérifiez votre connexion internet et réessayez.": "Der Server ist nicht erreichbar. Prüfen Sie Ihre Internetverbindung und versuchen Sie es erneut.",
   "Gestion de flotte pour le Cameroun et l'Afrique centrale": "Flottenmanagement für Kamerun und Zentralafrika",
   "Chaque camion, chaque chauffeur, chaque livraison.": "Jeder Lkw, jeder Fahrer, jede Lieferung.",
   "Sous vos yeux.": "Direkt vor Ihren Augen.",
@@ -184,6 +194,11 @@ export const DE: Record<string, string> = {
 };
 
 export const ES: Record<string, string> = {
+  "Connexion...": "Iniciando sesión...",
+  "Pas encore de compte ?": "¿Aún no tiene cuenta?",
+  "Identifiants incorrects. Vérifiez votre identifiant et mot de passe.": "Credenciales incorrectas. Compruebe su identificador y contraseña.",
+  "Le service d'authentification est temporairement indisponible. Vérifiez votre connexion internet et réessayez.": "El servicio de autenticación no está disponible temporalmente. Compruebe su conexión a internet e inténtelo de nuevo.",
+  "Impossible de joindre le serveur. Vérifiez votre connexion internet et réessayez.": "No se puede contactar con el servidor. Compruebe su conexión a internet e inténtelo de nuevo.",
   "Gestion de flotte pour le Cameroun et l'Afrique centrale": "Gestión de flotas para Camerún y África central",
   "Chaque camion, chaque chauffeur, chaque livraison.": "Cada camión, cada conductor, cada entrega.",
   "Sous vos yeux.": "Ante sus ojos.",

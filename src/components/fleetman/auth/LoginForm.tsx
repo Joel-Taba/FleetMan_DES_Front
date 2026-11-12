@@ -64,11 +64,11 @@ export function LoginForm() {
           ? err.status === 401 && err.code === "AUTH_008"
             ? err.message // adresse personnelle refusée : identifiant Yowyob envoyé par email
             : err.status === 401
-            ? "Identifiants incorrects. Vérifiez votre identifiant et mot de passe."
+            ? t("Identifiants incorrects. Vérifiez votre identifiant et mot de passe.")
             : err.status === 503
-              ? "Le service d'authentification est temporairement indisponible. Vérifiez votre connexion internet et réessayez."
+              ? t("Le service d'authentification est temporairement indisponible. Vérifiez votre connexion internet et réessayez.")
               : err.message
-          : "Impossible de se connecter au serveur. Vérifiez que le backend est démarré.";
+          : t("Impossible de joindre le serveur. Vérifiez votre connexion internet et réessayez.");
       setError(message);
     } finally {
       setLoading(false);
@@ -131,7 +131,7 @@ export function LoginForm() {
               className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
               onClick={() => setShowPassword(!showPassword)}
               aria-label={
-                showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"
+                showPassword ? t("Masquer le mot de passe") : t("Afficher le mot de passe")
               }
             >
               {showPassword ? (
@@ -144,7 +144,7 @@ export function LoginForm() {
         </div>
 
         <Button type="submit" className="w-full" disabled={loading}>
-          {loading ? "Connexion..." : "Se connecter"}
+          {loading ? t("Connexion...") : t("Se connecter")}
         </Button>
       </form>
 
@@ -163,7 +163,7 @@ export function LoginForm() {
       </Button>
 
       <p className="mt-8 text-center text-sm text-muted-foreground">
-        Pas encore de compte ?{" "}
+        {t("Pas encore de compte ?")}{" "}
         <Link href="/signup" className="font-medium text-primary hover:underline">
           {t("Créer un compte")}
         </Link>
