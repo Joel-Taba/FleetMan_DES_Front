@@ -1,6 +1,7 @@
 import { clearSession } from "@/lib/auth/session";
 import { requestReauth } from "@/lib/auth/reauth-bus";
 import { refreshSession } from "@/lib/auth/refresh";
+import { isAccountRevokedCode } from "@/lib/auth/session-guard";
 
 /**
  * Réagit à une session invalide (JWT expiré / refusé par le backend).
@@ -14,9 +15,21 @@ import { refreshSession } from "@/lib/auth/refresh";
  *   propose la reconnexion EN PLACE via <ReauthModal />, et en tout dernier
  *   recours on efface la session et on redirige vers /login.
  */
-export function invalidateSession(redirect = true, reason?: string): void {
+export function invalidateSession(redirect = true, reason?: string, code?: string): void {
   if (typeof window === "undefined") {
     clearSession();
+    return;
+  }
+
+  // Compte bloqué ou supprimé (403 AUTH_002 / AUTH_003) : le refresh token Kernel reste
+  // valable, un renouvellement silencieux laisserait l'utilisateur sur une page dont
+  // tous les appels échouent. On ferme la session et on affiche le motif sur /login.
+  if (isAccountRevokedCode(code)) {
+    clearSession();
+    if (redirect) {
+      const params = reason ? `?reason=${encodeURIComponent(reason)}` : "";
+      window.location.replace(`/login${params}`);
+    }
     return;
   }
 

@@ -10,11 +10,10 @@ import {
   forgotPasswordRequest as realForgotPasswordRequest,
   resetPasswordRequest as realResetPasswordRequest,
   type ApiFetchOptions,
+  throwApiError,
 } from "./client";
 import { isOfflineModeEnabled, offlineApiFetch, type OfflineFetchOptions } from "@/lib/offline/api-client";
 import type { LoginPayload } from "@/lib/auth/types";
-import { shouldInvalidateSession } from "@/lib/auth/session-guard";
-import { invalidateSession } from "@/lib/auth/invalidate-session";
 
 const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK === "true";
 
@@ -95,33 +94,8 @@ export async function apiUploadFile(
     { method: "POST", body: form }
   );
 
-  if (res.status === 401) {
-    let body: Record<string, unknown> = {};
-    try {
-      body = await res.json();
-    } catch {
-      /* ignore */
-    }
-    const message =
-      typeof body.detail === "string"
-        ? body.detail
-        : "Session expirée. Veuillez vous reconnecter.";
-    if (shouldInvalidateSession(401, body, message)) {
-      invalidateSession(true, message);
-    }
-    throw new ApiError(message, 401);
-  }
-
-  if (!res.ok) {
-    let message = `Erreur ${res.status}`;
-    try {
-      const body = await res.json();
-      message = body?.detail ?? body?.message ?? message;
-    } catch {
-      /* ignore */
-    }
-    throw new ApiError(message, res.status);
-  }
+  // Même traitement que apiFetch (401, compte bloqué 403 AUTH_002/AUTH_003, message du back).
+  if (!res.ok) await throwApiError(res);
 
   // Un 2xx peut légitimement arriver avec un corps vide (204, Content-Length: 0,
   // ou une réponse tronquée) — appeler res.json() sans garde fait planter

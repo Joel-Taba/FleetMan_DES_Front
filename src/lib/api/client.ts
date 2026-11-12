@@ -8,7 +8,7 @@ import {
   syncSessionRolesFromToken,
 } from "@/lib/auth/session";
 import { refreshSession, tryProactiveRefresh, type RefreshOutcome } from "@/lib/auth/refresh";
-import { shouldInvalidateSession } from "@/lib/auth/session-guard";
+import { isAccountRevokedCode, shouldInvalidateSession } from "@/lib/auth/session-guard";
 import { invalidateSession } from "@/lib/auth/invalidate-session";
 import { tr } from "@/lib/i18n-messages";
 
@@ -157,8 +157,8 @@ function handleAuthFailure(
 ): never {
   // Incident réseau pendant le renouvellement : la session reste utilisable,
   // aucune invite de reconnexion (le prochain appel réessaiera).
-  if (refreshOutcome !== "transient") {
-    invalidateSession(redirect, message);
+  if (refreshOutcome !== "transient" || isAccountRevokedCode(code)) {
+    invalidateSession(redirect, message, code);
   }
   throw new ApiError(message || tr("Session expirée. Veuillez vous reconnecter."), status, code);
 }

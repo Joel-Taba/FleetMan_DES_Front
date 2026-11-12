@@ -1,7 +1,5 @@
-import { ApiError, authorizedFetch, unwrapApiData } from "@/lib/api/client";
+import { ApiError, authorizedFetch, throwApiError, unwrapApiData } from "@/lib/api/client";
 import type { UploadFileResponse } from "@/lib/api/mock-wrapper";
-import { shouldInvalidateSession } from "@/lib/auth/session-guard";
-import { invalidateSession } from "@/lib/auth/invalidate-session";
 import { getOfflineDb, isOfflineDbAvailable } from "@/lib/offline/db";
 import { updateFileUploadStatus } from "@/lib/offline/sync/sync-meta";
 import { updateMutationBody } from "@/lib/offline/queue/mutation-queue";
@@ -64,33 +62,8 @@ async function uploadBlobToServer(
     { method: "POST", body: form }
   );
 
-  if (res.status === 401) {
-    let body: Record<string, unknown> = {};
-    try {
-      body = await res.json();
-    } catch {
-      /* ignore */
-    }
-    const message =
-      typeof body.detail === "string"
-        ? body.detail
-        : "Session expirée. Veuillez vous reconnecter.";
-    if (shouldInvalidateSession(401, body, message)) {
-      invalidateSession(true, message);
-    }
-    throw new ApiError(message, 401);
-  }
-
-  if (!res.ok) {
-    let message = `Erreur ${res.status}`;
-    try {
-      const body = await res.json();
-      message = body?.detail ?? body?.message ?? message;
-    } catch {
-      /* ignore */
-    }
-    throw new ApiError(message, res.status);
-  }
+  // Même traitement que apiFetch (401, compte bloqué 403 AUTH_002/AUTH_003, message du back).
+  if (!res.ok) await throwApiError(res);
 
   const body = await res.json();
   return unwrapApiData(body) as UploadFileResponse;
