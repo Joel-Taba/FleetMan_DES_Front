@@ -14,7 +14,6 @@ import {
   type MutationStatus,
 } from "@/lib/offline/db";
 import { useOffline } from "@/lib/offline/network/OfflineProvider";
-import { OfflineBanner } from "@/components/offline/OfflineBanner";
 import { ConflictResolverDialog } from "@/components/offline/ConflictResolverDialog";
 import {
   discardConflict,
@@ -151,8 +150,6 @@ export function SyncQueuePanel() {
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 py-4">
-      <OfflineBanner />
-
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="font-display text-2xl font-semibold">{t("Synchronisation")}</h1>
