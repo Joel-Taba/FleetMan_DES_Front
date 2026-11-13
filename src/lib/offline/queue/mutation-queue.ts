@@ -17,6 +17,7 @@ export type EnqueueMutationInput = {
   clientEntityId?: string;
   dependsOn?: string[];
   fileUploadId?: string;
+  createsEntity?: boolean;
 };
 
 export async function enqueueMutation(
@@ -35,6 +36,7 @@ export async function enqueueMutation(
     body: input.body,
     dependsOn: input.dependsOn,
     fileUploadId: input.fileUploadId,
+    createsEntity: input.createsEntity,
     status: "PENDING",
     retryCount: 0,
     createdAt: new Date().toISOString(),
@@ -59,7 +61,7 @@ export async function countPendingMutations(): Promise<number> {
   if (!isOfflineDbAvailable()) return 0;
   return getOfflineDb().mutations
     .where("status")
-    .anyOf(["PENDING", "IN_FLIGHT", "CONFLICT"])
+    .anyOf(["PENDING", "IN_FLIGHT"])
     .count();
 }
 
@@ -110,4 +112,28 @@ export async function clearAllOfflineQueues(): Promise<void> {
     db.fileUploads.clear(),
     db.conflicts.clear(),
   ]);
+}
+
+/**
+ * Remet une mutation refusée dans la file sous une NOUVELLE clé d'idempotence : le serveur a
+ * conservé son refus (409) sous l'ancienne clé et le renverrait tel quel sans rien exécuter.
+ * L'ordre d'origine (createdAt) est conservé.
+ */
+export async function requeueWithNewKey(clientMutationId: string): Promise<string | undefined> {
+  if (!isOfflineDbAvailable()) return undefined;
+  const db = getOfflineDb();
+  return db.transaction("rw", db.mutations, async () => {
+    const existing = await db.mutations.get(clientMutationId);
+    if (!existing) return undefined;
+    const nextId = createClientId();
+    await db.mutations.delete(clientMutationId);
+    await db.mutations.put({
+      ...existing,
+      clientMutationId: nextId,
+      status: "PENDING",
+      retryCount: 0,
+      lastError: undefined,
+    });
+    return nextId;
+  });
 }
