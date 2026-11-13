@@ -85,9 +85,13 @@ export function formatTripDistance(trip: ApiTrip): string {
 
 export function formatDateTime(iso: string | null) {
   if (!iso) return "-";
-  return new Date(iso).toLocaleString(appLocale(), {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "-";
+  return date.toLocaleString(appLocale(), {
     day: "2-digit",
     month: "short",
+    // Année affichée hors de l'année en cours (un poste de 2027 ne doit pas passer pour cette année).
+    ...(date.getFullYear() !== new Date().getFullYear() ? { year: "numeric" as const } : {}),
     hour: "2-digit",
     minute: "2-digit",
   });

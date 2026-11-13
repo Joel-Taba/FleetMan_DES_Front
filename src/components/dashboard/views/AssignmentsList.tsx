@@ -70,7 +70,10 @@ export function AssignmentsList() {
     [conflictsPage]
   );
 
-  const assignmentsList = (assignments ?? []).filter((a) => !scopeFleet || a.fleetId === scopeFleet);
+  // Le cache hors ligne ne garde pas l'ordre du serveur : plus récents d'abord, comme l'API.
+  const assignmentsList = (assignments ?? [])
+    .filter((a) => !scopeFleet || a.fleetId === scopeFleet)
+    .sort((a, b) => (b.startDatetime ?? "").localeCompare(a.startDatetime ?? ""));
   const conflicts = assignmentsList.filter((a) => conflictIds.has(a.id));
   const rows = conflictsOnly ? conflicts : assignmentsList;
 
