@@ -1,5 +1,7 @@
 /** Traductions du mode hors ligne et de la synchronisation (clé = texte français). */
 export const EN: Record<string, string> = {
+  "Déclaration enregistrée sur l'appareil": "Report saved on this device",
+  "Pas de connexion au serveur : elle partira automatiquement dès le retour du réseau.": "No connection to the server: it will be sent automatically when the network is back.",
   "1 action en attente de synchronisation": "1 action waiting to be synced",
   "{n} actions en attente de synchronisation": "{n} actions waiting to be synced",
   "1 action refusée": "1 rejected action",
@@ -33,6 +35,8 @@ export const EN: Record<string, string> = {
 };
 
 export const DE: Record<string, string> = {
+  "Déclaration enregistrée sur l'appareil": "Meldung auf dem Gerät gespeichert",
+  "Pas de connexion au serveur : elle partira automatiquement dès le retour du réseau.": "Keine Verbindung zum Server: Sie wird automatisch gesendet, sobald das Netz wieder da ist.",
   "1 action en attente de synchronisation": "1 Aktion wartet auf Synchronisierung",
   "{n} actions en attente de synchronisation": "{n} Aktionen warten auf Synchronisierung",
   "1 action refusée": "1 abgelehnte Aktion",
@@ -66,6 +70,8 @@ export const DE: Record<string, string> = {
 };
 
 export const ES: Record<string, string> = {
+  "Déclaration enregistrée sur l'appareil": "Declaración guardada en el dispositivo",
+  "Pas de connexion au serveur : elle partira automatiquement dès le retour du réseau.": "Sin conexión con el servidor: se enviará automáticamente cuando vuelva la red.",
   "1 action en attente de synchronisation": "1 acción pendiente de sincronizar",
   "{n} actions en attente de synchronisation": "{n} acciones pendientes de sincronizar",
   "1 action refusée": "1 acción rechazada",

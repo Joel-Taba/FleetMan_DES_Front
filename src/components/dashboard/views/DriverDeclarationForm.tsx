@@ -21,6 +21,7 @@ import {
   declareIncidentOfflineAware,
   declareMaintenanceOfflineAware,
 } from "@/lib/offline/mutations/driver-declarations";
+import { isQueuedResult } from "@/lib/offline/mutations/helpers";
 import { useLang } from "@/lib/i18n";
 import { codeLabel } from "@/lib/labels";
 
@@ -39,6 +40,8 @@ export function DriverDeclarationForm({ kind }: { kind: FormKind }) {
   const { t } = useLang();
   const router = useRouter();
   const [submitted, setSubmitted] = useState(false);
+  /** Déclaration gardée sur l'appareil faute de réseau : partira au retour de la connexion. */
+  const [queued, setQueued] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [incidentId, setIncidentId] = useState<string | null>(null);
@@ -72,6 +75,7 @@ export function DriverDeclarationForm({ kind }: { kind: FormKind }) {
     setError(null);
     try {
       const created = await declareIncidentOfflineAware(values);
+      setQueued(isQueuedResult(created));
       setIncidentId(created?.id ?? null);
       setSubmitted(true);
     } catch (err) {
@@ -107,7 +111,7 @@ export function DriverDeclarationForm({ kind }: { kind: FormKind }) {
             setWarning(t("Hors ligne : le ticket n'a pas été joint."));
           }
         }
-        await declareFuelOfflineAware({
+        const created = await declareFuelOfflineAware({
           liters,
           amount,
           station: String(form.get("station") ?? ""),
@@ -116,8 +120,9 @@ export function DriverDeclarationForm({ kind }: { kind: FormKind }) {
           longitude: coords?.longitude,
           receipt: uploaded,
         });
+        setQueued(isQueuedResult(created));
       } else {
-        await declareMaintenanceOfflineAware({
+        const created = await declareMaintenanceOfflineAware({
           subject: String(form.get("subject") ?? ""),
           type: String(form.get("type") ?? "CORRECTIVE"),
           description: String(form.get("description") ?? ""),
@@ -125,6 +130,7 @@ export function DriverDeclarationForm({ kind }: { kind: FormKind }) {
           latitude: coords?.latitude,
           longitude: coords?.longitude,
         });
+        setQueued(isQueuedResult(created));
       }
       setSubmitted(true);
     } catch (err) {
@@ -141,16 +147,20 @@ export function DriverDeclarationForm({ kind }: { kind: FormKind }) {
           <span className="flex h-20 w-20 items-center justify-center rounded-full border border-[#34D399]/40 bg-[#34D399]/15 shadow-[0_0_60px_-10px_rgba(52,211,153,0.6)]">
             <Check className="h-10 w-10 text-[#6EE7B7]" />
           </span>
-          <h2 className="mt-5 font-display text-2xl font-semibold text-[#F5F9FC]">{t("Déclaration envoyée")}</h2>
+          <h2 className="mt-5 font-display text-2xl font-semibold text-[#F5F9FC]">
+            {queued ? t("Déclaration enregistrée sur l'appareil") : t("Déclaration envoyée")}
+          </h2>
           <p className="mt-2 text-sm text-white/60">
-            {t("Votre gestionnaire sera notifié sous peu.")}
+            {queued
+              ? t("Pas de connexion au serveur : elle partira automatiquement dès le retour du réseau.")
+              : t("Votre gestionnaire sera notifié sous peu.")}
           </p>
-          {kind !== "incident" ? (
+          {kind !== "incident" && !queued ? (
             <p className="mt-1 text-sm text-white/60">{t("Suivez sa réponse dans « Mes déclarations récentes ».")}</p>
           ) : null}
           {warning ? <GlassNotice tone="warning" className="mt-4 w-full text-left">{warning}</GlassNotice> : null}
           <div className="mt-7 w-full space-y-3">
-            {kind === "incident" && incidentId && readBrowserOnline() ? (
+            {kind === "incident" && incidentId && !queued && readBrowserOnline() ? (
               <GlassButton className="w-full" size="lg" icon={Camera} arrow onClick={() => router.push(`/dashboard/driver/incidents/${incidentId}`)}>
                 {t("Ajouter des photos au dossier")}
               </GlassButton>

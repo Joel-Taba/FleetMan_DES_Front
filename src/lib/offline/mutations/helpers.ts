@@ -16,6 +16,14 @@ import {
 } from "@/lib/offline/repositories/entity-store";
 import { enqueueMutation } from "@/lib/offline/queue/mutation-queue";
 
+/** Résultats provisoires d'actions mises en file (pas encore reçues par le serveur). */
+const queuedResults = new WeakSet<object>();
+
+/** Vrai si l'action a été mise en file hors ligne au lieu d'être envoyée : l'écran doit le dire. */
+export function isQueuedResult(result: unknown): boolean {
+  return typeof result === "object" && result !== null && queuedResults.has(result);
+}
+
 export function resolveOfflineRole(): OfflineRole | null {
   const user = getCurrentUser();
   if (!user?.roles?.length) return null;
@@ -85,10 +93,11 @@ export async function executeOfflineMutation<TBody, TResult>(
       fileUploadId: config.fileUploadId,
       createsEntity: needsOptimisticId && !config.clientEntityId,
     });
-    if (config.optimistic && clientEntityId) {
-      return config.optimistic(clientEntityId);
-    }
-    return undefined as TResult;
+    const queued = (
+      config.optimistic && clientEntityId ? config.optimistic(clientEntityId) : { queued: true }
+    ) as TResult;
+    if (typeof queued === "object" && queued !== null) queuedResults.add(queued);
+    return queued;
   };
 
   // Hors ligne seulement : la modification locale anticipe une action mise en file. En ligne, le
