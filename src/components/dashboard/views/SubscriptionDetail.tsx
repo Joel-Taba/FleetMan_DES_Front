@@ -234,7 +234,7 @@ export function SubscriptionDetail({ id }: { id: string }) {
                   <div className="flex items-center gap-2">
                     <Calendar className="h-4 w-4 text-muted-foreground" />
                     <span>
-                      {t("Inscrit le")} {new Date(sub.createdAt).toLocaleDateString(appLocale())}
+                      {t("Inscrit le")} {sub.createdAt ? new Date(sub.createdAt).toLocaleDateString(appLocale()) : "-"}
                     </span>
                   </div>
                   {requestedPlanName && (
