@@ -317,8 +317,13 @@ export async function offlineApiFetch<T>(
   const online = readBrowserOnline();
   // Capturé à l'émission de la requête (pas à sa résolution) pour que l'ordre
   // d'écriture cache suive l'ordre d'appel, pas l'ordre d'arrivée réseau.
-  const cacheEntityType =
-    method === "GET" || isMutationMethod(method) ? resolveEntityTypeForGet(path) : null;
+  // Seuls la liste complète (qui remplace le cache du type) et les mutations entrent dans le
+  // contrôle d'ordre : une lecture d'un sous-chemin (`/trips/live-positions`,
+  // `/assignments/conflicts`) émise juste après la liste la rendait « obsolète » et la liste
+  // n'était jamais mise en cache (écran vide une fois le mode hors ligne prêt).
+  const sequenced =
+    isMutationMethod(method) || (method === "GET" && isExactListRoot(path.split("?")[0]));
+  const cacheEntityType = sequenced ? resolveEntityTypeForGet(path) : null;
   const cacheSeq = beginCacheSequence(cacheEntityType);
 
   if (offlineActive && isMutationMethod(method) && !online) {
