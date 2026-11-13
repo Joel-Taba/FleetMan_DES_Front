@@ -1,5 +1,6 @@
 /** Traductions du domaine « operations » (clé = texte français). Fusionnées par lib/i18n-messages.ts. */
 export const EN: Record<string, string> = {
+  "Démarrer": "Start",
   "À valider": "To approve",
   "Validation": "Approval",
   "Session chauffeur introuvable.": "Driver session not found.",
@@ -131,6 +132,7 @@ export const EN: Record<string, string> = {
 };
 
 export const DE: Record<string, string> = {
+  "Démarrer": "Starten",
   "À valider": "Zu genehmigen",
   "Validation": "Genehmigung",
   "Session chauffeur introuvable.": "Fahrersitzung nicht gefunden.",
@@ -262,6 +264,7 @@ export const DE: Record<string, string> = {
 };
 
 export const ES: Record<string, string> = {
+  "Démarrer": "Iniciar",
   "À valider": "Por aprobar",
   "Validation": "Aprobación",
   "Session chauffeur introuvable.": "Sesión del conductor no encontrada.",
