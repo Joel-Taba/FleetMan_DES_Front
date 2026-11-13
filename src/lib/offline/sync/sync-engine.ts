@@ -13,16 +13,21 @@ import { pullSyncChanges } from "@/lib/offline/sync/pull";
 import { pushSyncMutations } from "@/lib/offline/sync/push";
 import { applySyncChanges } from "@/lib/offline/sync/apply-changes";
 import {
-  clearClientIdMappings,
-  mapClientIdToServer,
-  remapMutationBody,
-} from "@/lib/offline/sync/dependency-resolver";
+  classifyReplayResult,
+  referencedClientIds,
+  remapMutation,
+  splitIntoBatches,
+} from "@/lib/offline/sync/replay-rules";
 import { readBrowserOnline } from "@/lib/offline/network/online";
-import type { OfflineRole } from "@/lib/offline/db";
+import { deleteEntitiesById } from "@/lib/offline/repositories/entity-store";
+import type { MutationRecord, OfflineRole } from "@/lib/offline/db";
 import { roleToSyncScope } from "@/lib/offline/sync/types";
+import { tr } from "@/lib/i18n-messages";
 
 const RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000, 300_000];
 const MAX_RETRIES = 15;
+/** Verrou partagé par les onglets : un seul envoie la file à la fois (sinon double exécution). */
+const SYNC_LOCK_NAME = "fleetman-offline-sync";
 
 let syncInFlight: Promise<SyncEngineResult> | null = null;
 
@@ -32,10 +37,6 @@ export type SyncEngineResult = {
   conflicts: number;
   failures: number;
 };
-
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
 
 export async function pullChanges(role: OfflineRole, full = false): Promise<number> {
   const scope = roleToSyncScope(role);
@@ -47,10 +48,32 @@ export async function pullChanges(role: OfflineRole, full = false): Promise<numb
   return applied;
 }
 
+/**
+ * Identifiants serveur des créations déjà synchronisées, relus en base (et non gardés en
+ * mémoire) : ils restent connus après un rechargement de la page.
+ */
+async function loadIdMap(): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  for (const m of await listMutationsByStatus(["SYNCED"])) {
+    if (m.createsEntity && m.clientEntityId && m.serverEntityId) {
+      map.set(m.clientEntityId, m.serverEntityId);
+    }
+  }
+  return map;
+}
+
+/** Une mutation restée « en cours d'envoi » (onglet fermé pendant l'envoi) repart : la clé évite le doublon. */
+async function releaseStaleInFlight(): Promise<void> {
+  for (const m of await listMutationsByStatus(["IN_FLIGHT"])) {
+    await updateMutationStatus(m.clientMutationId, { status: "PENDING" });
+  }
+}
+
 export async function pushPendingMutations(): Promise<SyncEngineResult> {
+  await releaseStaleInFlight();
   await processPendingFileUploads();
 
-  const pending = (await listMutationsByStatus(["PENDING", "CONFLICT"])).filter(
+  const pending = (await listMutationsByStatus(["PENDING"])).filter(
     (mutation) => !bodyHasOfflineFileUrls(mutation.body)
   );
   let pushed = 0;
@@ -61,54 +84,110 @@ export async function pushPendingMutations(): Promise<SyncEngineResult> {
     return { pushed: 0, pulled: 0, conflicts: 0, failures: 0 };
   }
 
-  const batch = pending.map(remapMutationBody);
-  const response = await pushSyncMutations(batch);
+  const idMap = await loadIdMap();
+  // Créations hors ligne dont l'identifiant serveur n'est pas encore connu.
+  const unresolved = new Set<string>();
+  const blocked = new Set<string>();
+  for (const m of await listMutationsByStatus(["PENDING", "FAILED", "CONFLICT"])) {
+    if (m.createsEntity && m.clientEntityId && !idMap.has(m.clientEntityId)) {
+      unresolved.add(m.clientEntityId);
+      if (m.status !== "PENDING") blocked.add(m.clientEntityId);
+    }
+  }
 
-  for (const result of response.results) {
-    const mutation = pending.find((m) => m.clientMutationId === result.clientMutationId);
-    if (!mutation) continue;
-
-    if (result.status === "OK" || result.status === "DUPLICATE") {
-      await updateMutationStatus(mutation.clientMutationId, {
-        status: "SYNCED",
-        syncedAt: new Date().toISOString(),
-        serverEntityId: result.entityId,
-        retryCount: mutation.retryCount,
-      });
-      if (mutation.clientEntityId && result.entityId) {
-        mapClientIdToServer(mutation.clientEntityId, result.entityId);
+  for (const batch of splitIntoBatches(pending, unresolved)) {
+    const ready: MutationRecord[] = [];
+    for (const mutation of batch) {
+      // Action sur un élément dont la création a été refusée : inutile de l'envoyer.
+      if (referencedClientIds(mutation, blocked).length > 0) {
+        await updateMutationStatus(mutation.clientMutationId, {
+          status: "FAILED",
+          lastError: tr("Action liée à une création refusée par le serveur."),
+        });
+        if (mutation.createsEntity && mutation.clientEntityId) blocked.add(mutation.clientEntityId);
+        failures += 1;
+        continue;
       }
-      pushed += 1;
-      continue;
+      ready.push(mutation);
+    }
+    if (ready.length === 0) continue;
+
+    for (const m of ready) {
+      await updateMutationStatus(m.clientMutationId, { status: "IN_FLIGHT" });
+    }
+    let response;
+    try {
+      response = await pushSyncMutations(ready.map((m) => remapMutation(m, idMap)));
+    } catch (error) {
+      for (const m of ready) {
+        await updateMutationStatus(m.clientMutationId, { status: "PENDING" });
+      }
+      throw error;
     }
 
-    if (result.status === "CONFLICT") {
+    for (const mutation of ready) {
+      const result = response.results.find((r) => r.clientMutationId === mutation.clientMutationId);
+      if (!result) {
+        await updateMutationStatus(mutation.clientMutationId, { status: "PENDING" });
+        continue;
+      }
+      const outcome = classifyReplayResult(result);
+
+      if (outcome.kind === "synced") {
+        await updateMutationStatus(mutation.clientMutationId, {
+          status: "SYNCED",
+          syncedAt: new Date().toISOString(),
+          serverEntityId: result.entityId,
+          lastError: undefined,
+        });
+        if (mutation.createsEntity && mutation.clientEntityId && result.entityId) {
+          idMap.set(mutation.clientEntityId, result.entityId);
+          unresolved.delete(mutation.clientEntityId);
+          // La ligne provisoire laisse la place à celle du serveur (rapatriée par le pull).
+          await deleteEntitiesById(mutation.clientEntityId);
+        }
+        pushed += 1;
+        continue;
+      }
+
+      if (mutation.createsEntity && mutation.clientEntityId && outcome.kind !== "retry") {
+        blocked.add(mutation.clientEntityId);
+      }
+
+      if (outcome.kind === "conflict") {
+        await updateMutationStatus(mutation.clientMutationId, {
+          status: "CONFLICT",
+          lastError: outcome.message,
+          retryCount: mutation.retryCount + 1,
+        });
+        await recordConflict({
+          clientMutationId: mutation.clientMutationId,
+          localPayload: mutation.body,
+          serverState: result.responseBody,
+          errorCode: result.errorCode,
+          errorMessage: outcome.message,
+        });
+        conflicts += 1;
+        continue;
+      }
+
+      const nextRetry = mutation.retryCount + 1;
       await updateMutationStatus(mutation.clientMutationId, {
-        status: "CONFLICT",
-        lastError: result.errorMessage ?? "Conflit métier",
-        retryCount: mutation.retryCount + 1,
+        status: outcome.kind === "failed" || nextRetry >= MAX_RETRIES ? "FAILED" : "PENDING",
+        lastError: outcome.message,
+        retryCount: nextRetry,
       });
-      await recordConflict({
-        clientMutationId: mutation.clientMutationId,
-        localPayload: mutation.body,
-        serverState: result.responseBody,
-        errorCode: result.errorCode,
-        errorMessage: result.errorMessage ?? "Conflit métier",
-      });
-      conflicts += 1;
-      continue;
+      failures += 1;
     }
-
-    const nextRetry = mutation.retryCount + 1;
-    await updateMutationStatus(mutation.clientMutationId, {
-      status: nextRetry >= MAX_RETRIES ? "FAILED" : "PENDING",
-      lastError: result.errorMessage ?? "Erreur sync",
-      retryCount: nextRetry,
-    });
-    failures += 1;
   }
 
   return { pushed, pulled: 0, conflicts, failures };
+}
+
+function withSyncLock<T>(run: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator !== "undefined" ? navigator.locks : undefined;
+  if (!locks || typeof locks.request !== "function") return run();
+  return locks.request(SYNC_LOCK_NAME, run) as Promise<T>;
 }
 
 export async function runSync(role: OfflineRole): Promise<SyncEngineResult> {
@@ -127,14 +206,18 @@ export async function runSync(role: OfflineRole): Promise<SyncEngineResult> {
       const refreshed = await refreshAccessToken();
       if (!refreshed) {
         throw new Error(
-          "Session expirée : reconnectez-vous pour synchroniser vos actions en attente."
+          tr("Session expirée : reconnectez-vous pour synchroniser vos actions en attente.")
         );
       }
     }
 
-    const pushResult = await pushPendingMutations();
-    const pulled = await pullChanges(role, false);
-    return { ...pushResult, pulled };
+    // Sous verrou : un autre onglet qui synchronise en même temps attend, puis ne trouve plus
+    // que les mutations encore en attente (aucune n'est envoyée deux fois).
+    return withSyncLock(async () => {
+      const pushResult = await pushPendingMutations();
+      const pulled = await pullChanges(role, false);
+      return { ...pushResult, pulled };
+    });
   })()
     .then((result) => result)
     .finally(() => {
@@ -146,9 +229,8 @@ export async function runSync(role: OfflineRole): Promise<SyncEngineResult> {
 
 export async function fullBootstrap(role: OfflineRole): Promise<number> {
   if (!readBrowserOnline()) {
-    throw new Error("Bootstrap offline impossible : connexion requise");
+    throw new Error(tr("Bootstrap offline impossible : connexion requise"));
   }
-  clearClientIdMappings();
   const total = await pullChanges(role, true);
   await markBootstrapComplete();
   return total;

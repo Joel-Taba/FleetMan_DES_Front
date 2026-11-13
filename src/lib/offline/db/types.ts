@@ -66,6 +66,8 @@ export type MutationRecord = {
   body?: unknown;
   dependsOn?: string[];
   fileUploadId?: string;
+  /** Création hors ligne : `clientEntityId` est un identifiant provisoire à remplacer par celui du serveur. */
+  createsEntity?: boolean;
   status: MutationStatus;
   retryCount: number;
   lastError?: string;

@@ -151,3 +151,9 @@ export function extractEntityId(payload: unknown): string | undefined {
 export function newClientEntityId(): string {
   return createClientId();
 }
+
+/** Retire l'élément provisoire d'une création hors ligne (remplacé par celui du serveur, ou abandonné). */
+export async function deleteEntitiesById(id: string): Promise<void> {
+  if (!isOfflineDbAvailable()) return;
+  await getOfflineDb().entities.filter((row) => row.id === id).delete();
+}

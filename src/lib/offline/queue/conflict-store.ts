@@ -67,18 +67,19 @@ async function patchConflictStatus(
 
 /** Abandonne la mutation locale (server-wins au prochain pull). */
 export async function discardConflict(clientMutationId: string): Promise<void> {
+  const mutation = await getOfflineDb().mutations.get(clientMutationId);
+  if (mutation?.createsEntity && mutation.clientEntityId) {
+    const { deleteEntitiesById } = await import("@/lib/offline/repositories/entity-store");
+    await deleteEntitiesById(mutation.clientEntityId);
+  }
   await deleteMutation(clientMutationId);
   await patchConflictStatus(clientMutationId, "DISCARDED");
 }
 
-/** Réouvre la mutation pour un nouvel essai de sync. */
+/** Réouvre la mutation pour un nouvel essai de sync (nouvelle clé : l'ancienne porte le refus). */
 export async function retryConflict(clientMutationId: string): Promise<void> {
-  const { updateMutationStatus } = await import("@/lib/offline/queue/mutation-queue");
-  await updateMutationStatus(clientMutationId, {
-    status: "PENDING",
-    retryCount: 0,
-    lastError: undefined,
-  });
+  const { requeueWithNewKey } = await import("@/lib/offline/queue/mutation-queue");
+  await requeueWithNewKey(clientMutationId);
   await patchConflictStatus(clientMutationId, "RESOLVED");
 }
 
