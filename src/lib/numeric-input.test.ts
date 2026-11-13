@@ -1,5 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { setCurrentLang } from "@/lib/i18n-messages";
 import {
   assertFiniteNumber,
   filterDecimalInput,
@@ -11,6 +12,9 @@ import {
   validateDecimalInput,
   validateIntegerInput,
 } from "./numeric-input";
+
+// Expected messages below are the French source strings; the app default is English.
+setCurrentLang("fr");
 
 describe("filterDecimalInput", () => {
   it("accepte chiffres et une virgule", () => {
