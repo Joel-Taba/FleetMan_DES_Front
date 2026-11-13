@@ -43,7 +43,7 @@ export function useDriverProfile() {
     refetch: refetchNetwork,
   } = useApiQuery(
     () => (shouldFetchNetwork ? fetchMyDriverProfile() : Promise.resolve(null as ApiDriver | null)),
-    [offlineReady, offline?.isOnline, userId]
+    [offlineReady, offline?.isOnline, offline?.syncVersion, userId]
   );
 
   const refetch = useCallback(async () => {
@@ -74,7 +74,7 @@ export function useDriverActiveTrip() {
       return findMyActiveTripFromCache(userId);
     }
     return fetchMyActiveTrip();
-  }, [offlineReady, offline?.isOnline, userId]);
+  }, [offlineReady, offline?.isOnline, offline?.syncVersion, userId]);
 
   return { data, loading, error, refetch, offlineReady };
 }
@@ -95,7 +95,7 @@ export function useDriverAssignments(todayOnly = false) {
       ? await fetchMyAssignmentsToday(userId)
       : await fetchMyAssignments(userId);
     return page.content ?? [];
-  }, [offlineReady, offline?.isOnline, userId, todayOnly]);
+  }, [offlineReady, offline?.isOnline, offline?.syncVersion, userId, todayOnly]);
 
   return { data: data ?? [], loading, error, refetch, offlineReady };
 }
@@ -111,7 +111,7 @@ export function useDriverTripHistory() {
       return findMyTripHistoryFromCache(userId);
     }
     return fetchMyTripHistory();
-  }, [offlineReady, offline?.isOnline, userId]);
+  }, [offlineReady, offline?.isOnline, offline?.syncVersion, userId]);
 
   return { data: data ?? [], loading, error, refetch, offlineReady };
 }

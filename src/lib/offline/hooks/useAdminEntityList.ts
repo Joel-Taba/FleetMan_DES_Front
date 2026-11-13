@@ -29,7 +29,7 @@ export function useAdminEntityList<T>({
     refetch: refetchNetwork,
   } = useApiQuery(
     () => (shouldFetchNetwork ? fetcher() : Promise.resolve([] as T[])),
-    [offlineReady, offline?.isOnline, ...deps]
+    [offlineReady, offline?.isOnline, offline?.syncVersion, ...deps]
   );
 
   // Cache vide alors que le serveur a répondu : afficher la réponse du serveur.

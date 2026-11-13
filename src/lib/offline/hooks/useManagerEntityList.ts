@@ -29,7 +29,7 @@ export function useManagerEntityList<T>({
     refetch: refetchNetwork,
   } = useApiQuery(
     () => (shouldFetchNetwork ? fetcher() : Promise.resolve([] as T[])),
-    [offlineReady, offline?.isOnline, ...deps]
+    [offlineReady, offline?.isOnline, offline?.syncVersion, ...deps]
   );
 
   // Cache vide alors que le serveur a répondu (liste jamais mise en cache, cache purgé) : on

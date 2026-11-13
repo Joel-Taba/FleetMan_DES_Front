@@ -32,6 +32,8 @@ type OfflineContextValue = {
   pendingCount: number;
   /** Actions refusées par le serveur, à revoir sur la page Synchronisation. */
   failedCount: number;
+  /** Incrémenté après une synchronisation qui a envoyé des actions : les listes se rechargent. */
+  syncVersion: number;
   bootstrapComplete: boolean;
   isBootstrapping: boolean;
   isSyncing: boolean;
@@ -51,6 +53,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
   const [failedCount, setFailedCount] = useState(0);
   const [sessionUserId, setSessionUserId] = useState<string | null>(null);
   const [retryTick, setRetryTick] = useState(0);
+  const [syncVersion, setSyncVersion] = useState(0);
   const syncFailuresRef = useRef(0);
   const [bootstrapComplete, setBootstrapComplete] = useState(false);
   const [isBootstrapping, setIsBootstrapping] = useState(false);
@@ -101,6 +104,8 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       const result = await runSync(offlineRole);
       // Rien n'est parti (refus passagers, fichier en attente…) : espacer les prochains essais.
       syncFailuresRef.current = result.pushed > 0 ? 0 : syncFailuresRef.current + 1;
+      // Les lignes provisoires ont été retirées : relire les listes depuis le serveur.
+      if (result.pushed + result.failures + result.conflicts > 0) setSyncVersion((v) => v + 1);
       await refreshPendingCount();
     } catch (error) {
       syncFailuresRef.current += 1;
@@ -234,6 +239,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       isOfflineMode,
       pendingCount,
       failedCount,
+      syncVersion,
       bootstrapComplete,
       isBootstrapping,
       isSyncing,
@@ -248,6 +254,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       isOfflineMode,
       pendingCount,
       failedCount,
+      syncVersion,
       bootstrapComplete,
       isBootstrapping,
       isSyncing,
