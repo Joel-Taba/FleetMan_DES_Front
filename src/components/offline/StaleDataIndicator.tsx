@@ -1,24 +1,25 @@
 "use client";
 
+import { useLang } from "@/lib/i18n";
 import { useEffect, useMemo, useState } from "react";
 import { Clock3 } from "lucide-react";
 import { getSyncMeta } from "@/lib/offline/sync/sync-meta";
 import { useOfflineOptional } from "@/lib/offline/network/OfflineProvider";
 import { cn } from "@/lib/utils";
 
-function formatRelativeTime(iso: string): string {
+function formatRelativeTime(iso: string, t: (s: string) => string): string {
   const deltaMs = Date.now() - new Date(iso).getTime();
-  if (Number.isNaN(deltaMs) || deltaMs < 0) return "à l'instant";
+  if (Number.isNaN(deltaMs) || deltaMs < 0) return t("à l'instant");
 
   const minutes = Math.floor(deltaMs / 60_000);
-  if (minutes < 1) return "à l'instant";
-  if (minutes < 60) return `il y a ${minutes} min`;
+  if (minutes < 1) return t("à l'instant");
+  if (minutes < 60) return t("il y a {n} min").replace("{n}", String(minutes));
 
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `il y a ${hours} h`;
+  if (hours < 24) return t("il y a {n} h").replace("{n}", String(hours));
 
   const days = Math.floor(hours / 24);
-  return `il y a ${days} j`;
+  return t("il y a {n} j").replace("{n}", String(days));
 }
 
 type StaleDataIndicatorProps = {
@@ -31,6 +32,7 @@ export function StaleDataIndicator({
   className,
   onlineThresholdMinutes = 30,
 }: StaleDataIndicatorProps) {
+  const { t } = useLang();
   const offline = useOfflineOptional();
   const [lastPullAt, setLastPullAt] = useState<string | undefined>();
 
@@ -59,8 +61,8 @@ export function StaleDataIndicator({
       )}
     >
       <Clock3 className="h-3.5 w-3.5" />
-      Données {formatRelativeTime(lastPullAt)}
-      {!offline?.isOnline ? " · hors ligne" : ""}
+      {t("Données {age}").replace("{age}", formatRelativeTime(lastPullAt, t))}
+      {!offline?.isOnline ? ` · ${t("hors ligne")}` : ""}
     </span>
   );
 }

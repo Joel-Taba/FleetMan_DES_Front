@@ -37,7 +37,7 @@ export function ConflictResolverDialog({
   const { t } = useLang();
   if (!conflict || !mutation) return null;
 
-  const hint = conflictHint(conflict.errorCode, conflict.errorMessage);
+  const hint = t(conflictHint(conflict.errorCode, conflict.errorMessage));
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

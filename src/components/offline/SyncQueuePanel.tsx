@@ -21,6 +21,8 @@ import {
   retryConflict,
 } from "@/lib/offline/queue/conflict-store";
 import { retryFailedMutations } from "@/lib/offline/sync/sync-engine";
+import { deleteMutation } from "@/lib/offline/queue/mutation-queue";
+import { deleteEntitiesById } from "@/lib/offline/repositories/entity-store";
 import { cn } from "@/lib/utils";
 import { useLang } from "@/lib/i18n";
 import { appLocale } from "@/lib/i18n-messages";
@@ -29,11 +31,11 @@ const STATUS_STYLES: Record<
   MutationStatus,
   { label: string; className: string }
 > = {
-  PENDING: { label: "En attente", className: "bg-amber-100 text-amber-900" },
-  IN_FLIGHT: { label: "Envoi…", className: "bg-sky-100 text-sky-900" },
-  SYNCED: { label: "Synchronisé", className: "bg-emerald-100 text-emerald-900" },
-  FAILED: { label: "Échec", className: "bg-red-100 text-red-900" },
-  CONFLICT: { label: "Conflit", className: "bg-red-100 text-red-900" },
+  PENDING: { label: "En attente", className: "bg-amber-100 text-amber-900 dark:bg-amber-500/15 dark:text-amber-200" },
+  IN_FLIGHT: { label: "Envoi…", className: "bg-sky-100 text-sky-900 dark:bg-sky-500/15 dark:text-sky-200" },
+  SYNCED: { label: "Synchronisé", className: "bg-emerald-100 text-emerald-900 dark:bg-emerald-500/15 dark:text-emerald-200" },
+  FAILED: { label: "Échec", className: "bg-red-100 text-red-900 dark:bg-red-500/15 dark:text-red-200" },
+  CONFLICT: { label: "Conflit", className: "bg-red-100 text-red-900 dark:bg-red-500/15 dark:text-red-200" },
 };
 
 function StatusBadge({ status }: { status: MutationStatus }) {
@@ -51,6 +53,7 @@ export function SyncQueuePanel() {
   const {
     isOnline,
     pendingCount,
+    failedCount,
     offlineRole,
     isBootstrapping,
     isSyncing,
@@ -82,11 +85,6 @@ export function SyncQueuePanel() {
     [mutations]
   );
 
-  const failedCount = useMemo(
-    () => (mutations ?? []).filter((m) => m.status === "FAILED").length,
-    [mutations]
-  );
-
   const selectedMutation = useMemo(() => {
     if (!selectedConflict) return null;
     return (mutations ?? []).find(
@@ -110,6 +108,18 @@ export function SyncQueuePanel() {
     try {
       await retryFailedMutations();
       if (isOnline) await triggerSync();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleDeleteFailed(mutation: MutationRecord) {
+    setBusy(true);
+    try {
+      if (mutation.createsEntity && mutation.clientEntityId) {
+        await deleteEntitiesById(mutation.clientEntityId);
+      }
+      await deleteMutation(mutation.clientMutationId);
     } finally {
       setBusy(false);
     }
@@ -149,13 +159,23 @@ export function SyncQueuePanel() {
           <p className="mt-1 text-sm text-muted-foreground">
             {isOnline ? t("En ligne") : t("Hors ligne")} · {pendingCount} {t("en attente")}
             {(conflicts ?? []).length > 0
-              ? ` · ${(conflicts ?? []).length} conflit(s)`
+              ? ` · ${(conflicts ?? []).length === 1 ? t("1 conflit") : t("{n} conflits").replace("{n}", String((conflicts ?? []).length))}`
               : ""}
-            {(pendingFiles ?? 0) > 0 ? ` · ${pendingFiles} fichier(s)` : ""}
-            {isSyncing ? " · synchronisation…" : ""}
+            {failedCount > 0
+              ? ` · ${failedCount === 1 ? t("1 action refusée") : t("{n} actions refusées").replace("{n}", String(failedCount))}`
+              : ""}
+            {(pendingFiles ?? 0) > 0
+              ? ` · ${t("{n} fichier(s) en attente").replace("{n}", String(pendingFiles))}`
+              : ""}
+            {isSyncing ? ` · ${t("synchronisation…")}` : ""}
           </p>
           {lastSyncError ? (
             <p className="mt-2 text-sm text-destructive">{lastSyncError}</p>
+          ) : null}
+          {failedCount > 0 ? (
+            <p className="mt-2 text-sm text-destructive">
+              {t("Le serveur a refusé ces actions : elles ne seront pas renvoyées automatiquement. Corrigez puis réessayez, ou supprimez-les.")}
+            </p>
           ) : null}
         </div>
 
@@ -176,7 +196,7 @@ export function SyncQueuePanel() {
               onClick={() => void handleRetryFailed()}
             >
               <RotateCcw className="h-4 w-4" />
-              Réessayer les échecs ({failedCount})
+              {t("Réessayer les actions refusées ({n})").replace("{n}", String(failedCount))}
             </Button>
           ) : null}
         </div>
@@ -227,7 +247,7 @@ export function SyncQueuePanel() {
               <th className="px-4 py-3">{t("Méthode")}</th>
               <th className="px-4 py-3">{t("Endpoint")}</th>
               <th className="hidden px-4 py-3 md:table-cell">{t("Erreur")}</th>
-              <th className="px-4 py-3">Date</th>
+              <th className="px-4 py-3">{t("Date")}</th>
               <th className="px-4 py-3" />
             </tr>
           </thead>
@@ -249,6 +269,7 @@ export function SyncQueuePanel() {
                     );
                     if (conflict) setSelectedConflict(conflict);
                   }}
+                  onDelete={(m) => void handleDeleteFailed(m)}
                 />
               ))
             )}
@@ -278,20 +299,26 @@ export function SyncQueuePanel() {
 function MutationRow({
   mutation,
   onResolve,
+  onDelete,
 }: {
   mutation: MutationRecord;
   onResolve: (mutation: MutationRecord) => void;
+  onDelete: (mutation: MutationRecord) => void;
 }) {
+  const { t } = useLang();
   return (
     <tr className="border-b last:border-0">
       <td className="px-4 py-3">
         <StatusBadge status={mutation.status} />
       </td>
       <td className="px-4 py-3">{mutation.method}</td>
-      <td className="max-w-[12rem] truncate px-4 py-3 font-mono text-xs md:max-w-none">
-        {mutation.path}
+      <td className="max-w-[12rem] px-4 py-3 md:max-w-none">
+        <span className="block truncate font-mono text-xs">{mutation.path}</span>
+        {mutation.lastError ? (
+          <span className="mt-1 block text-xs text-destructive md:hidden">{mutation.lastError}</span>
+        ) : null}
       </td>
-      <td className="hidden max-w-xs truncate px-4 py-3 text-xs text-destructive md:table-cell">
+      <td className="hidden max-w-xs px-4 py-3 text-xs text-destructive md:table-cell">
         {mutation.lastError ?? "-"}
       </td>
       <td className="px-4 py-3 text-muted-foreground">
@@ -300,6 +327,17 @@ function MutationRow({
       <td className="px-4 py-3 text-right">
         {mutation.status === "CONFLICT" ? (
           <Button type="button" size="sm" variant="ghost" onClick={() => onResolve(mutation)}>
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        ) : mutation.status === "FAILED" ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            title={t("Supprimer de la file")}
+            aria-label={t("Supprimer de la file")}
+            onClick={() => onDelete(mutation)}
+          >
             <Trash2 className="h-4 w-4" />
           </Button>
         ) : null}
