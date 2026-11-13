@@ -1,5 +1,7 @@
 /** Traductions du domaine « trips » (clé = texte français). Fusionnées par lib/i18n-messages.ts. */
 export const EN: Record<string, string> = {
+  "Créneau": "Time slot",
+  "Relevés & mission": "Readings & mission",
   "Mission interrompue : le véhicule est immobilisé par un incident.": "Mission interrupted: the vehicle is immobilised by an incident.",
   "Mission reprise après un incident": "Mission resumed after an incident",
   "Interrompue le": "Interrupted on",
@@ -48,6 +50,8 @@ export const EN: Record<string, string> = {
 };
 
 export const DE: Record<string, string> = {
+  "Créneau": "Zeitfenster",
+  "Relevés & mission": "Messwerte & Auftrag",
   "Mission interrompue : le véhicule est immobilisé par un incident.": "Auftrag unterbrochen: Das Fahrzeug ist wegen eines Vorfalls stillgelegt.",
   "Mission reprise après un incident": "Auftrag nach einem Vorfall fortgesetzt",
   "Interrompue le": "Unterbrochen am",
@@ -96,6 +100,8 @@ export const DE: Record<string, string> = {
 };
 
 export const ES: Record<string, string> = {
+  "Créneau": "Franja horaria",
+  "Relevés & mission": "Lecturas y misión",
   "Mission interrompue : le véhicule est immobilisé par un incident.": "Misión interrumpida: el vehículo está inmovilizado por un incidente.",
   "Mission reprise après un incident": "Misión reanudada tras un incidente",
   "Interrompue le": "Interrumpida el",
