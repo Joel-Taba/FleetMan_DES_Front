@@ -1,5 +1,7 @@
 /** Traductions du domaine « operations » (clé = texte français). Fusionnées par lib/i18n-messages.ts. */
 export const EN: Record<string, string> = {
+  "À valider": "To approve",
+  "Validation": "Approval",
   "Session chauffeur introuvable.": "Driver session not found.",
   "Titre et flotte sont obligatoires.": "Title and fleet are required.",
   "Flotte, véhicule et conducteur sont obligatoires.": "Fleet, vehicle and driver are required.",
@@ -129,6 +131,8 @@ export const EN: Record<string, string> = {
 };
 
 export const DE: Record<string, string> = {
+  "À valider": "Zu genehmigen",
+  "Validation": "Genehmigung",
   "Session chauffeur introuvable.": "Fahrersitzung nicht gefunden.",
   "Titre et flotte sont obligatoires.": "Titel und Flotte sind erforderlich.",
   "Flotte, véhicule et conducteur sont obligatoires.": "Flotte, Fahrzeug und Fahrer sind erforderlich.",
@@ -258,6 +262,8 @@ export const DE: Record<string, string> = {
 };
 
 export const ES: Record<string, string> = {
+  "À valider": "Por aprobar",
+  "Validation": "Aprobación",
   "Session chauffeur introuvable.": "Sesión del conductor no encontrada.",
   "Titre et flotte sont obligatoires.": "El título y la flota son obligatorios.",
   "Flotte, véhicule et conducteur sont obligatoires.": "La flota, el vehículo y el conductor son obligatorios.",
