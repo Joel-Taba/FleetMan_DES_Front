@@ -2,15 +2,17 @@ import { tr } from "@/lib/i18n-messages";
 /** Motif d'une valeur décimale complète : chiffres + au plus une virgule décimale. */
 export const DECIMAL_INPUT_COMPLETE = /^\d+(,\d+)?$/;
 
-/** Filtre à la saisie : chiffres uniquement, une virgule max (pas de lettres ni caractères spéciaux). */
+/** Filtre à la saisie : chiffres uniquement, une virgule max (un point est lu comme virgule). */
 export function filterDecimalInput(raw: string): string {
   let out = "";
   let hasComma = false;
   for (const ch of raw) {
     if (ch >= "0" && ch <= "9") {
       out += ch;
-    } else if (ch === "," && !hasComma) {
-      out += ch;
+    } else if ((ch === "," || ch === ".") && !hasComma) {
+      // Le point (clavier anglais, pavé numérique) est un séparateur décimal, pas un caractère à
+      // ignorer : « 12.34 » devenait 1234 sans prévenir.
+      out += ",";
       hasComma = true;
     }
   }

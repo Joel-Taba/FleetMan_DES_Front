@@ -22,8 +22,13 @@ describe("filterDecimalInput", () => {
     assert.equal(filterDecimalInput("abc"), "");
     assert.equal(filterDecimalInput("12a34"), "1234");
     assert.equal(filterDecimalInput("12@#€34"), "1234");
-    assert.equal(filterDecimalInput("12.34"), "1234");
     assert.equal(filterDecimalInput("-150"), "150");
+  });
+
+  it("lit le point comme séparateur décimal", () => {
+    assert.equal(filterDecimalInput("12.34"), "12,34");
+    assert.equal(filterDecimalInput("12.3.4"), "12,34");
+    assert.equal(filterDecimalInput("12,3.4"), "12,34");
   });
 
   it("n'autorise qu'une seule virgule", () => {
