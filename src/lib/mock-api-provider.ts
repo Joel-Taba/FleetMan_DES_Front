@@ -50,6 +50,7 @@ import { defaultLicenseCategoryFor, driverLicenseError } from "@/lib/drivers/lic
 import { vehicleComplianceError } from "@/lib/vehicles/compliance";
 import { overlappingAbsence } from "@/lib/drivers/status";
 import { codeLabel } from "@/lib/labels";
+import { mockTripCrewRequest } from "@/lib/trips/crew-mock";
 
 function delay(ms = 150) {
   return new Promise((r) => setTimeout(r, ms));
@@ -535,6 +536,8 @@ export class MockApiProvider {
     await delay();
     const db = this.db();
     const { pathname, params } = parsePath(path);
+    const crew = mockTripCrewRequest("GET", pathname, params, {}, db);
+    if (crew !== undefined) return crew;
 
     // Auth / health
     if (pathname === "/api/v1/health/public-stats") return buildPublicStats(db);
@@ -1096,7 +1099,9 @@ export class MockApiProvider {
   static async post(path: string, body: Record<string, unknown>): Promise<unknown> {
     await delay();
     const db = this.db();
-    const { pathname } = parsePath(path);
+    const { pathname, params: postParams } = parsePath(path);
+    const crew = mockTripCrewRequest("POST", pathname, postParams, body ?? {}, db);
+    if (crew !== undefined) return crew;
 
     const lifecycleResult = this.postLifecycle(db, pathname, body);
     if (lifecycleResult !== undefined) {
