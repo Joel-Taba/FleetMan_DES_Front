@@ -598,6 +598,9 @@ export type ExpenseType =
   | "INCIDENT"
   | "FINE"
   | "TOLL"
+  | "PARKING"
+  | "MEAL"
+  | "LODGING"
   | "OTHER";
 
 export type BudgetResponse = {
@@ -647,6 +650,8 @@ export type ExpenseResponse = {
   receiptUrl?: string | null;
   receiptName?: string | null;
   receiptMime?: string | null;
+  /** Trajet pendant lequel le frais a été engagé (null si aucun). */
+  tripId?: string | null;
 };
 
 export type ExpenseSummaryResponse = {
@@ -655,6 +660,9 @@ export type ExpenseSummaryResponse = {
   incident: number;
   fine: number;
   toll: number;
+  parking?: number;
+  meal?: number;
+  lodging?: number;
   other: number;
   total: number;
 };

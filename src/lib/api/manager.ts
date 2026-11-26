@@ -944,7 +944,7 @@ export function fetchExpenseSummary() {
 }
 
 /** Types saisissables à la main : carburant, maintenance et incidents viennent de leur opération. */
-export const MANUAL_EXPENSE_TYPES: ExpenseType[] = ["TOLL", "FINE", "OTHER"];
+export const MANUAL_EXPENSE_TYPES: ExpenseType[] = ["TOLL", "PARKING", "MEAL", "LODGING", "FINE", "OTHER"];
 
 export function createExpense(body: {
   vehicleId: string;

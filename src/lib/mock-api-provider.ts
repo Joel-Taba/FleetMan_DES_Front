@@ -10,6 +10,7 @@ import type {
   VehicleDocumentResponse,
 } from "@/lib/api/types/manager";
 import { computeDocStatus } from "@/lib/documents";
+import { mockTripExpensesGet, mockTripExpensesPost } from "@/lib/trips/trip-expenses-mock";
 import { getCurrentUser } from "@/lib/auth/session";
 import { assertFiniteNumber } from "@/lib/numeric-input";
 import {
@@ -535,6 +536,9 @@ export class MockApiProvider {
     await delay();
     const db = this.db();
     const { pathname, params } = parsePath(path);
+
+    const tripExpenses = mockTripExpensesGet(db, pathname);
+    if (tripExpenses) return tripExpenses;
 
     // Auth / health
     if (pathname === "/api/v1/health/public-stats") return buildPublicStats(db);
@@ -1097,6 +1101,12 @@ export class MockApiProvider {
     await delay();
     const db = this.db();
     const { pathname } = parsePath(path);
+
+    const tripExpense = mockTripExpensesPost(db, pathname, body);
+    if (tripExpense) {
+      this.persist(db);
+      return tripExpense;
+    }
 
     const lifecycleResult = this.postLifecycle(db, pathname, body);
     if (lifecycleResult !== undefined) {
