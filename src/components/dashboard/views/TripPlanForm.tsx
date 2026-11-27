@@ -37,7 +37,7 @@ import { useFleetScope } from "@/lib/fleets/scope";
 import { prefillDeparture, prefillManifest, prefillSchedule, prefillStops, useTripPrefill } from "../useTripPrefill";
 import { TripCrewPicker } from "../crew/TripCrewPicker";
 import { addCrewAfterCreate } from "@/lib/api/trip-crew";
-import type { CrewDraft } from "@/lib/trips/crew";
+import { crewFromBlueprint, type CrewDraft } from "@/lib/trips/crew";
 
 const STEPS = [
   { id: 1, label: "Créneau" },
@@ -162,6 +162,8 @@ export function TripPlanForm() {
     setVehicleId(bp.vehicleId ?? "");
     setDriverId(bp.driverId ?? "");
     setProposed({ vehicleId: bp.vehicleId ?? "", driverId: bp.driverId ?? "" });
+    // Équipage de la trame : chaque équipier est revérifié à l'ajout, un refus est signalé après création.
+    setCrew(crewFromBlueprint(bp.extensions));
   }, [prefill]);
   // Nouvelle date ou heure : le retour prévu et les heures des arrêts suivent (durée et écarts conservés).
   useEffect(() => {

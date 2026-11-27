@@ -121,3 +121,29 @@ export function passengerCount(lines: Array<{ itemType?: string | null; quantity
     .filter((l) => l.itemType === "PASSENGER")
     .reduce((sum, l) => sum + Math.max(0, Number(l.departureQuantity ?? l.quantity ?? 0) || 0), 0);
 }
+
+/**
+ * Équipage d'une trame (trajet dupliqué ou modèle) : `extensions.crew` envoyé par le serveur, lu
+ * prudemment (au plus {@link MAX_CREW} équipiers valides). Chaque équipier sera revérifié à l'ajout.
+ */
+export function crewFromBlueprint(extensions: Record<string, unknown> | undefined | null): CrewDraft[] {
+  const raw = extensions?.crew;
+  if (!Array.isArray(raw)) return [];
+  const drafts: CrewDraft[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const m = item as Record<string, unknown>;
+    const fullName = typeof m.fullName === "string" ? m.fullName.trim() : "";
+    const phone = typeof m.phone === "string" && m.phone.trim() ? m.phone.trim() : null;
+    const driverId = typeof m.driverId === "string" && m.driverId ? m.driverId : null;
+    if (m.role === "CO_DRIVER" && driverId) {
+      drafts.push({ role: "CO_DRIVER", driverId, fullName, phone });
+    } else if (m.role === "ASSISTANT" && driverId) {
+      drafts.push({ role: "ASSISTANT", driverId, fullName, phone });
+    } else if (m.role === "ASSISTANT" && fullName && phone) {
+      drafts.push({ role: "ASSISTANT", driverId: null, fullName, phone });
+    }
+    if (drafts.length >= MAX_CREW) break;
+  }
+  return drafts;
+}

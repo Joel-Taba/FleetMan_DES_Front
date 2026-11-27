@@ -220,9 +220,13 @@ export function TripRepeatDialog({
                     {formatDay(o.date)} {o.startTime.slice(0, 5)}
                   </span>
                   {o.outcome === "CREATED" ? (
-                    <Link href={`/dashboard/manager/trips/${o.tripId}`} className="font-mono text-xs text-primary hover:underline">
-                      {o.tripCode ?? t("Créé")}
-                    </Link>
+                    <>
+                      <Link href={`/dashboard/manager/trips/${o.tripId}`} className="font-mono text-xs text-primary hover:underline">
+                        {o.tripCode ?? t("Créé")}
+                      </Link>
+                      {/* Trajet créé mais équipage incomplet (équipier occupé ou non qualifié). */}
+                      {o.reason ? <span className="w-full text-xs text-amber-600 dark:text-amber-400">{o.reason}</span> : null}
+                    </>
                   ) : (
                     <span className="w-full text-xs text-destructive sm:w-auto sm:max-w-[70%] sm:text-right">{o.reason ?? t("Refusé")}</span>
                   )}

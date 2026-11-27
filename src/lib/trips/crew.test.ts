@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { describe, it } from "node:test";
+import { describe, it, test } from "node:test";
 import {
   canEditCrew,
+  crewFromBlueprint,
   crewJoinError,
   crewShortLabel,
   isValidExternalPhone,
@@ -69,4 +70,22 @@ describe("équipage du trajet (mêmes règles que le backend)", () => {
     assert.equal(crewShortLabel([]), null);
     assert.equal(crewShortLabel([member("CO_DRIVER", "d1"), member("ASSISTANT", null)]), "+ Chauffeur d1 (2e chauffeur), 1 assistant");
   });
+});
+
+test("crewFromBlueprint : reprend l'équipage d'une trame et ignore les entrées invalides", () => {
+  const drafts = crewFromBlueprint({
+    crew: [
+      { role: "CO_DRIVER", driverId: "d1", fullName: "Paul Co", phone: null },
+      { role: "ASSISTANT", driverId: null, fullName: "Aide Externe", phone: "+237 600000000" },
+      { role: "ASSISTANT", driverId: null, fullName: "Sans téléphone", phone: null },
+      { role: "CO_DRIVER", driverId: null, fullName: "Co sans id" },
+      "n'importe quoi",
+    ],
+  });
+  assert.deepEqual(drafts, [
+    { role: "CO_DRIVER", driverId: "d1", fullName: "Paul Co", phone: null },
+    { role: "ASSISTANT", driverId: null, fullName: "Aide Externe", phone: "+237 600000000" },
+  ]);
+  assert.deepEqual(crewFromBlueprint(undefined), []);
+  assert.deepEqual(crewFromBlueprint({ crew: "x" }), []);
 });
