@@ -34,6 +34,9 @@ import { localDay } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { parseDecimalInput, parseIntegerInput, validateDecimalInput } from "@/lib/numeric-input";
 import { useFleetScope } from "@/lib/fleets/scope";
+import { TripCrewPicker } from "../crew/TripCrewPicker";
+import { addCrewAfterCreate } from "@/lib/api/trip-crew";
+import type { CrewDraft } from "@/lib/trips/crew";
 
 const STEPS = [
   { id: 1, label: "Créneau" },
@@ -116,6 +119,8 @@ export function TripPlanForm() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [createdCode, setCreatedCode] = useState<string | null>(null);
+  const [crew, setCrew] = useState<CrewDraft[]>([]);
+  const [crewWarning, setCrewWarning] = useState<string | null>(null);
 
   const { fleetId: scopeFleet } = useFleetScope((fleets ?? []).map((f) => f.id));
   const effectiveFleetId = fleetId || scopeFleet || fleets?.[0]?.id || "";
@@ -340,6 +345,13 @@ export function TripPlanForm() {
           })),
       });
       setCreatedCode(trip.tripCode ?? null);
+      // Équipage : ajouté après la création (chaque équipier est revérifié par le serveur).
+      const crewFailures = crew.length > 0 && trip.id && !offline ? await addCrewAfterCreate(trip.id, crew) : [];
+      if (crewFailures.length > 0) {
+        setCrewWarning(crewFailures.map((f) => `${f.name} : ${f.message}`).join(" "));
+        setTimeout(() => router.push(`/dashboard/manager/trips/${trip.id}`), 6000);
+        return;
+      }
       setTimeout(() => router.push("/dashboard/manager/trips"), 2000);
     } catch (err) {
       setError(err instanceof Error ? err.message : t("Erreur lors de la création du trajet"));
@@ -361,6 +373,9 @@ export function TripPlanForm() {
       {createdCode && (
         <div className="mb-4 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm">
           {t("Trajet planifié. Code trajet :")} <strong className="font-mono">{createdCode}</strong>
+          {crewWarning && (
+            <p className="mt-2 text-warning">{t("Équipier(s) non ajouté(s), à compléter depuis la fiche du trajet :")} {crewWarning}</p>
+          )}
         </div>
       )}
 
@@ -457,6 +472,14 @@ export function TripPlanForm() {
                   </p>
                 )}
               </div>
+              <TripCrewPicker
+                slot={slotParams}
+                vehicleId={vehicleId}
+                driverId={driverId}
+                offline={offline}
+                value={crew}
+                onChange={setCrew}
+              />
             </div>
           )}
 

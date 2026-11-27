@@ -47,7 +47,7 @@ export function TripCrewCard({ trip, driverName }: { trip: ApiTrip; driverName: 
     try {
       await addTripCrewMember(trip.id, value.driverId
         ? { role: value.role, driverId: value.driverId }
-        : { role: "ASSISTANT", fullName: value.fullName, phone: value.phone });
+        : { role: "ASSISTANT", fullName: value.fullName, phone: value.phone ?? "" });
       setAdding(false);
       await refetch();
       await refetchCandidates();
