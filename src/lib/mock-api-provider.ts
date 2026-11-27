@@ -54,6 +54,7 @@ import { defaultLicenseCategoryFor, driverLicenseError } from "@/lib/drivers/lic
 import { vehicleComplianceError } from "@/lib/vehicles/compliance";
 import { overlappingAbsence } from "@/lib/drivers/status";
 import { codeLabel } from "@/lib/labels";
+import { mockTripCrewRequest } from "@/lib/trips/crew-mock";
 
 function delay(ms = 150) {
   return new Promise((r) => setTimeout(r, ms));
@@ -551,6 +552,8 @@ export class MockApiProvider {
     const repeated = await this.repeatRoute("GET", path, undefined, db); // trajets répétés (lib/trips/repeat-mock)
     if (repeated !== NOT_HANDLED) return repeated;
     const { pathname, params } = parsePath(path);
+    const crew = mockTripCrewRequest("GET", pathname, params, {}, db);
+    if (crew !== undefined) return crew;
 
     // Check-list avant départ (agent F).
     const checklistResult = mockChecklistGet(db.trips, pathname, params);
@@ -1126,7 +1129,9 @@ export class MockApiProvider {
     const db = this.db();
     const repeated = await this.repeatRoute("POST", path, body, db); // trajets répétés (lib/trips/repeat-mock)
     if (repeated !== NOT_HANDLED) return repeated;
-    const { pathname } = parsePath(path);
+    const { pathname, params: postParams } = parsePath(path);
+    const crew = mockTripCrewRequest("POST", pathname, postParams, body ?? {}, db);
+    if (crew !== undefined) return crew;
 
     // Check-list avant départ (agent F) : décision, contournement.
     const checklistPost = mockChecklistPost(db.trips, db.vehicles, pathname, body);

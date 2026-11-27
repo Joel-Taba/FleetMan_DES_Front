@@ -25,6 +25,7 @@ import {
   useManagerVehicles,
 } from "@/lib/offline/hooks/useManagerResources";
 import { TripSyncBadge } from "@/components/offline/EntitySyncBadges";
+import { TripCrewTag, useTripCrewSummary } from "../crew/TripCrewTag";
 import type { ApiDriver, ApiTrip, ApiVehicle, LiveTripPosition } from "@/lib/api/types/manager";
 import { fetchLiveTripPositions } from "@/lib/api/manager";
 import { fetchTripChecklistStates } from "@/lib/api/trip-checklist";
@@ -179,6 +180,7 @@ function TripTable({
   deletingId,
   t,
 }: TripTableProps) {
+  const crewByTrip = useTripCrewSummary(trips.map((trip) => trip.id));
   const detailHref = (tripId: string) => {
     const base = `/dashboard/manager/trips/${tripId}`;
     return returnTab ? `${base}?returnTab=${returnTab}` : base;
@@ -219,7 +221,7 @@ function TripTable({
                     {trip.endDate ? formatTripDateTime(trip.endDate, trip.endTime) : "-"}
                   </td>
                 )}
-                <td className="px-4 py-3">{driverName(trip.driverId)}</td>
+                <td className="px-4 py-3">{driverName(trip.driverId)}<TripCrewTag members={crewByTrip[trip.id]} t={t} /></td>
                 <td className="px-4 py-3">
                   <span className="flex flex-wrap items-center gap-1.5">
                     <LicensePlate plate={vehiclePlateById(vehicles, trip.vehicleId) ?? "-"} />
