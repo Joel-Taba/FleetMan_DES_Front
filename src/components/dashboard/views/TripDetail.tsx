@@ -17,6 +17,7 @@ import { TripInterruptionNotice } from "../TripInterruptionNotice";
 import { TripChecklistCard } from "../TripChecklistCard";
 import { TripReturnValidationCard } from "../TripReturnValidationCard";
 import { TripCancelDialog, TripEditDialog } from "../TripManageDialogs";
+import { TripRepeatActions } from "../TripRepeatActions";
 import { useApiQuery } from "@/hooks/use-api-query";
 import {
   approveTripSubmission,
@@ -189,6 +190,7 @@ export function TripDetail({ id }: { id: string }) {
             <TripChecklistCard trip={trip} onChanged={refreshAll} />
 
             <TripReturnValidationCard trip={trip} onChanged={refreshAll} />
+            <TripRepeatActions trip={trip} onChanged={refreshAll} />
 
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <MetricTile label={t("Chauffeur")} value={<span className="text-base">{driver ? (driverFullName(driver) ?? driverLabel(driver)) : "-"}</span>} icon={UserRound} />

@@ -34,6 +34,7 @@ import { localDay } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import { parseDecimalInput, parseIntegerInput, validateDecimalInput } from "@/lib/numeric-input";
 import { useFleetScope } from "@/lib/fleets/scope";
+import { prefillDeparture, prefillManifest, prefillSchedule, prefillStops, useTripPrefill } from "../useTripPrefill";
 
 const STEPS = [
   { id: 1, label: "Créneau" },
@@ -129,6 +130,65 @@ export function TripPlanForm() {
     [date, time, returnDate, returnTime, effectiveFleetId]
   );
   const offline = isOfflineModeEnabled() && !readBrowserOnline();
+
+  // Trajets répétés : formulaire pré-rempli depuis un trajet (Dupliquer) ou un modèle.
+  const { prefill, error: prefillError } = useTripPrefill();
+  const [proposed, setProposed] = useState<{ vehicleId: string; driverId: string } | null>(null);
+  const [resourceNotice, setResourceNotice] = useState<string[]>([]);
+  useEffect(() => {
+    if (prefillError) setError(prefillError);
+  }, [prefillError]);
+  useEffect(() => {
+    if (!prefill) return;
+    const bp = prefill.blueprint;
+    if (prefill.fleetId) setFleetId(prefill.fleetId);
+    const nextDate = localDay(new Date(Date.now() + 86_400_000));
+    const nextTime = (bp.startTime ?? "08:00").slice(0, 5);
+    const schedule = prefillSchedule(bp, nextDate, nextTime);
+    setDate(nextDate);
+    setTime(nextTime);
+    setReturnDate(schedule.returnDate);
+    setReturnTime(schedule.returnTime);
+    setDeparturePlace(prefillDeparture(bp) ?? DEFAULT_DEPARTURE);
+    setMissionObject(bp.missionObject ?? "");
+    if (bp.stops.length) setStops(prefillStops(bp, schedule.arrivals));
+    const lines = prefillManifest(bp);
+    if (lines.length) setManifest(lines);
+    setVehicleId(bp.vehicleId ?? "");
+    setDriverId(bp.driverId ?? "");
+    setProposed({ vehicleId: bp.vehicleId ?? "", driverId: bp.driverId ?? "" });
+  }, [prefill]);
+  // Nouvelle date ou heure : le retour prévu et les heures des arrêts suivent (durée et écarts conservés).
+  useEffect(() => {
+    if (!prefill || step !== 1) return;
+    const schedule = prefillSchedule(prefill.blueprint, date, time);
+    setReturnDate(schedule.returnDate);
+    setReturnTime(schedule.returnTime);
+    setStops((list) => list.map((st, i) => ({ ...st, plannedArrival: schedule.arrivals[i] ?? st.plannedArrival })));
+  }, [prefill, date, time, step]);
+  // Ressources proposées re-vérifiées sur le créneau choisi : indisponible = champ vidé avec explication.
+  useEffect(() => {
+    if (!proposed || step !== 2 || offline) return;
+    let cancelled = false;
+    fetchTripAvailability(slotParams)
+      .then((result) => {
+        if (cancelled) return;
+        const notes: string[] = [];
+        if (proposed.vehicleId && !result.vehicles.some((v) => v.id === proposed.vehicleId)) {
+          setVehicleId((current) => (current === proposed.vehicleId ? "" : current));
+          notes.push(t("Le véhicule du trajet d'origine n'est pas libre sur ce créneau (déjà engagé, en maintenance, immobilisé ou non conforme) : choisissez-en un autre."));
+        }
+        if (proposed.driverId && !result.drivers.some((d) => d.id === proposed.driverId)) {
+          setDriverId((current) => (current === proposed.driverId ? "" : current));
+          notes.push(t("Le chauffeur du trajet d'origine n'est pas libre sur ce créneau (déjà engagé, absent, permis ou dossier non conforme) : choisissez-en un autre."));
+        }
+        setResourceNotice(notes);
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
+  }, [proposed, step, slotParams, offline, t]);
 
   // Ressources libres sur le créneau, calculées par le serveur (mêmes règles qu'à l'enregistrement).
   useEffect(() => {
@@ -358,6 +418,19 @@ export function TripPlanForm() {
 
       <PageHeader title={t("Planifier une tournée")} description={t("Créneau, ressources libres, arrêts et manifeste : le trajet est prêt à partir.")} />
 
+      {prefill && (
+        <p className="mb-4 flex items-start gap-2 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
+          <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+          <span>
+            {prefill.source.kind === "trip"
+              ? `${t("Copie du trajet")} ${prefill.source.code ?? ""}`
+              : `${t("Depuis le modèle")} « ${prefill.source.name} »`}
+            {" : "}
+            {t("choisissez la nouvelle date et l'heure ; la durée et les heures des arrêts suivent. Les relevés (km, carburant) ne sont jamais copiés.")}
+          </span>
+        </p>
+      )}
+
       {createdCode && (
         <div className="mb-4 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm">
           {t("Trajet planifié. Code trajet :")} <strong className="font-mono">{createdCode}</strong>
@@ -407,6 +480,9 @@ export function TripPlanForm() {
 
           {step === 2 && (
             <div className="space-y-4">
+              {resourceNotice.map((note) => (
+                <p key={note} className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm">{note}</p>
+              ))}
               <p className="flex items-start gap-2 rounded-lg bg-muted/40 p-3 text-sm text-muted-foreground">
                 <Info className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                 {offline

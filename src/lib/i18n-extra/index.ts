@@ -8,7 +8,9 @@ import * as trips from "./trips";
 import * as tripExpenses from "./trip-expenses";
 import * as workforce from "./workforce";
 
-const parts = [incidents, trips, workforce, operations, landing, offline, checklist, closure, tripExpenses];
+const parts = [incidents, trips, workforce, operations, landing, offline, checklist, closure, tripExpenses, tripRepeat];
+import * as tripRepeat from "./trip-repeat";
+
 
 /** Dictionnaires par domaine, séparés pour que plusieurs chantiers puissent les compléter sans conflit. */
 export const EXTRA_EN: Record<string, string> = Object.assign({}, ...parts.map((p) => p.EN));
