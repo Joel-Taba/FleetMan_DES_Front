@@ -26,6 +26,8 @@ import {
 import { TripSyncBadge } from "@/components/offline/EntitySyncBadges";
 import type { ApiDriver, ApiTrip, ApiVehicle, LiveTripPosition } from "@/lib/api/types/manager";
 import { fetchLiveTripPositions } from "@/lib/api/manager";
+import { fetchTripChecklistStates } from "@/lib/api/trip-checklist";
+import { CHECKLIST_STATE_LABELS, type ChecklistStateSummary } from "@/lib/trips/checklist";
 import { useApiQuery } from "@/hooks/use-api-query";
 import { isStalePosition, positionSummary } from "@/lib/trips/live-positions";
 import {
@@ -129,6 +131,18 @@ function LivePositionLine({
   );
 }
 
+/** Indicateur de check-list dans la liste des planifiés : seulement ce qui demande une action. */
+function ChecklistIndicator({ summary, t }: { summary?: ChecklistStateSummary; t: (key: string) => string }) {
+  if (!summary) return null;
+  if (summary.state === "MISSING" || summary.state === "OUTDATED") {
+    return <Badge variant="muted" className="mt-1 block w-fit">{t("Check-list à faire")}</Badge>;
+  }
+  if (summary.state === "MAJOR_PENDING" || summary.state === "VEHICLE_IMMOBILIZED") {
+    return <Badge variant="destructive" className="mt-1 block w-fit">{t(CHECKLIST_STATE_LABELS[summary.state])}</Badge>;
+  }
+  return null;
+}
+
 type TripTableProps = {
   trips: ApiTrip[];
   vehicles: ApiVehicle[];
@@ -137,6 +151,8 @@ type TripTableProps = {
   showEndColumn?: boolean;
   showReturnAction?: boolean;
   showStartAction?: boolean;
+  /** Check-list avant départ des trajets planifiés (indicateur « à faire » / « défaut grave »). */
+  checklistStates?: Record<string, ChecklistStateSummary>;
   returnTab?: string;
   onDelete: (id: string, code?: string | null) => void;
   onStart?: (id: string) => void;
@@ -153,6 +169,7 @@ function TripTable({
   showEndColumn = false,
   showReturnAction = false,
   showStartAction = false,
+  checklistStates,
   returnTab,
   onDelete,
   onStart,
@@ -218,6 +235,7 @@ function TripTable({
                   {trip.interrupted && (
                     <Badge variant="destructive" className="ml-1">{t("Interrompu")}</Badge>
                   )}
+                  <ChecklistIndicator summary={checklistStates?.[trip.id]} t={t} />
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-end gap-1">
@@ -316,6 +334,15 @@ export function TripsPage() {
 
   const scopedTrips = useMemo(() => (trips ?? []).filter((tr) => !scopeFleet || tr.fleetId === scopeFleet), [trips, scopeFleet]);
   const created = useMemo(() => sortTripsByDeparture(scheduledTrips(scopedTrips)), [scopedTrips]);
+  const createdIds = created.map((tr) => tr.id).join(",");
+  const { data: checklistList } = useApiQuery(
+    () => fetchTripChecklistStates(createdIds ? createdIds.split(",") : []).catch(() => [] as ChecklistStateSummary[]),
+    [createdIds]
+  );
+  const checklistStates = useMemo(
+    () => Object.fromEntries((checklistList ?? []).map((c) => [c.tripId, c])) as Record<string, ChecklistStateSummary>,
+    [checklistList]
+  );
   const ongoing = useMemo(() => sortTripsByDeparture(ongoingTrips(scopedTrips)), [scopedTrips]);
   const allHistory = useMemo(() => sortTripsByDeparture(completedTrips(scopedTrips)), [scopedTrips]);
   const filteredHistory = useMemo(
@@ -503,6 +530,7 @@ export function TripsPage() {
               driverName={driverName}
               emptyMessage={t("Aucun trajet créé en attente de lancement.")}
               showStartAction
+              checklistStates={checklistStates}
               returnTab="created"
               onStart={handleStartTrip}
               startingId={startingId}

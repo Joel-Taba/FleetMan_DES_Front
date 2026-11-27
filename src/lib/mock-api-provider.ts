@@ -46,6 +46,7 @@ import {
   type SubscriptionPlanRecord,
 } from "@/lib/mock-store";
 import { computeFuelConsumed, refueledDuringTrip } from "@/lib/trips/fuel";
+import { mockChecklistDepartureError, mockChecklistGet, mockChecklistPost, mockChecklistPut } from "@/lib/trips/checklist-mock";
 import { defaultLicenseCategoryFor, driverLicenseError } from "@/lib/drivers/license";
 import { vehicleComplianceError } from "@/lib/vehicles/compliance";
 import { overlappingAbsence } from "@/lib/drivers/status";
@@ -535,6 +536,10 @@ export class MockApiProvider {
     await delay();
     const db = this.db();
     const { pathname, params } = parsePath(path);
+
+    // Check-list avant départ (agent F).
+    const checklistResult = mockChecklistGet(db.trips, pathname, params);
+    if (checklistResult !== undefined) return checklistResult;
 
     // Auth / health
     if (pathname === "/api/v1/health/public-stats") return buildPublicStats(db);
@@ -1098,6 +1103,13 @@ export class MockApiProvider {
     const db = this.db();
     const { pathname } = parsePath(path);
 
+    // Check-list avant départ (agent F) : décision, contournement.
+    const checklistPost = mockChecklistPost(db.trips, db.vehicles, pathname, body);
+    if (checklistPost !== undefined) {
+      this.persist(db);
+      return checklistPost;
+    }
+
     const lifecycleResult = this.postLifecycle(db, pathname, body);
     if (lifecycleResult !== undefined) {
       this.persist(db);
@@ -1442,6 +1454,8 @@ export class MockApiProvider {
       const trip = db.trips.find((t) => t.id === startTrip[1]);
       if (!trip) throw new Error("Trajet introuvable.");
       if (trip.status !== "SCHEDULED") throw new Error("Seuls les trajets créés peuvent être lancés.");
+      const checklistBlock = mockChecklistDepartureError(trip);
+      if (checklistBlock) throw new Error(checklistBlock);
       const vehicle = db.vehicles.find((v) => v.id === trip.vehicleId);
       const inProgress = db.trips.filter((t) => t.id !== trip.id && IN_PROGRESS_TRIP_STATUSES.has(t.status));
       if (inProgress.some((t) => t.vehicleId === trip.vehicleId)) {
@@ -1807,6 +1821,10 @@ export class MockApiProvider {
     await delay();
     const db = this.db();
     const { pathname } = parsePath(path);
+
+    // Check-list avant départ (agent F) : saisie à la place du chauffeur.
+    const checklistPut = mockChecklistPut(db.trips, pathname, body);
+    if (checklistPut !== undefined) return checklistPut;
 
     const docUpdate = pathname.match(/^\/api\/v1\/documents\/([^/]+)$/);
     if (docUpdate) {
