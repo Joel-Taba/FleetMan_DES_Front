@@ -111,6 +111,7 @@ export function tripStatusLabel(status: string) {
     SCHEDULED: "Créé",
     DEPARTED: "En cours",
     ARRIVED: "Livraisons terminées",
+    RETURN_DECLARED: "Retour à valider",
     MISSED: "Manqué",
     ONGOING: "En cours",
     COMPLETED: "Terminé",
@@ -134,6 +135,7 @@ export function tripStatusBadgeVariant(
     case "CANCELLED":
       return "destructive";
     case "SCHEDULED":
+    case "RETURN_DECLARED":
       return "default";
     default:
       return "muted";
@@ -150,6 +152,11 @@ export function scheduledTrips(trips: ApiTrip[]) {
 
 export function openTrips(trips: ApiTrip[]) {
   return trips.filter((t) => t.status === "DEPARTED" || t.status === "ARRIVED");
+}
+
+/** Retours déclarés par le chauffeur, en attente de validation du gestionnaire. */
+export function returnsToValidate(trips: ApiTrip[]) {
+  return trips.filter((t) => t.status === "RETURN_DECLARED");
 }
 
 export function completedTrips(trips: ApiTrip[]) {

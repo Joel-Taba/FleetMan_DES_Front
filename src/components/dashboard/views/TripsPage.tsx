@@ -36,6 +36,7 @@ import {
   formatTripDateTime,
   formatTripDistance,
   ongoingTrips,
+  returnsToValidate,
   scheduledTrips,
   tripDisplayDistance,
   tripStatusBadgeVariant,
@@ -71,7 +72,7 @@ const TripsHistoryToolbar = dynamic(
   }
 );
 
-const VALID_TABS = new Set(["created", "ongoing", "history", "live"]);
+const VALID_TABS = new Set(["created", "ongoing", "validate", "history", "live"]);
 
 function sortTripsByDeparture(trips: ApiTrip[]) {
   return [...trips].sort((a, b) => {
@@ -344,6 +345,7 @@ export function TripsPage() {
     [checklistList]
   );
   const ongoing = useMemo(() => sortTripsByDeparture(ongoingTrips(scopedTrips)), [scopedTrips]);
+  const toValidate = useMemo(() => sortTripsByDeparture(returnsToValidate(scopedTrips)), [scopedTrips]);
   const allHistory = useMemo(() => sortTripsByDeparture(completedTrips(scopedTrips)), [scopedTrips]);
   const filteredHistory = useMemo(
     () => filterTripsByPeriod(allHistory, periodPreset, customFrom, customTo),
@@ -516,6 +518,9 @@ export function TripsPage() {
             <TabsTrigger value="ongoing">
               {t("En cours")} ({ongoing.length})
             </TabsTrigger>
+            <TabsTrigger value="validate">
+              {t("Retours à valider")} ({toValidate.length})
+            </TabsTrigger>
             <TabsTrigger value="history">
               {t("Historique")} ({filteredHistory.length})
             </TabsTrigger>
@@ -554,6 +559,19 @@ export function TripsPage() {
             />
           </TabsContent>
 
+          <TabsContent value="validate">
+            <TripTable
+              trips={toValidate}
+              vehicles={vehicles ?? []}
+              driverName={driverName}
+              emptyMessage={t("Aucun retour déclaré en attente de validation.")}
+              showEndColumn
+              returnTab="validate"
+              onDelete={(id, code) => setDeleteTarget({ id, code })}
+              deletingId={deletingId}
+              t={t}
+            />
+          </TabsContent>
           <TabsContent value="history">
             <TripsHistoryToolbar
               periodPreset={periodPreset}

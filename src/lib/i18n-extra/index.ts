@@ -1,4 +1,5 @@
 import * as checklist from "./checklist";
+import * as closure from "./closure";
 import * as incidents from "./incidents";
 import * as landing from "./landing";
 import * as offline from "./offline";
@@ -6,7 +7,7 @@ import * as operations from "./operations";
 import * as trips from "./trips";
 import * as workforce from "./workforce";
 
-const parts = [incidents, trips, workforce, operations, landing, offline, checklist];
+const parts = [incidents, trips, workforce, operations, landing, offline, checklist, closure];
 
 /** Dictionnaires par domaine, séparés pour que plusieurs chantiers puissent les compléter sans conflit. */
 export const EXTRA_EN: Record<string, string> = Object.assign({}, ...parts.map((p) => p.EN));
