@@ -497,3 +497,31 @@ function CancelSeriesDialog({
     </Dialog>
   );
 }
+
+/** Actions « Dupliquer » et « Répéter » d'une ligne de la liste des trajets. */
+export function TripRowRepeatButtons({ trip, onDone }: { trip: ApiTrip; onDone?: () => void }) {
+  const { t } = useLang();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Link
+        href={duplicateTripHref(trip.id)}
+        className="flex rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-primary"
+        aria-label={t("Dupliquer")}
+        title={t("Dupliquer")}
+      >
+        <Copy className="h-4 w-4" />
+      </Link>
+      <button
+        type="button"
+        className="rounded-full p-2 text-muted-foreground hover:bg-muted hover:text-primary"
+        aria-label={t("Répéter")}
+        title={t("Répéter")}
+        onClick={() => setOpen(true)}
+      >
+        <Repeat className="h-4 w-4" />
+      </button>
+      <TripRepeatDialog trip={trip} open={open} onOpenChange={setOpen} onDone={onDone} />
+    </>
+  );
+}

@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Plus, Eye, Trash2, RotateCcw, Play, Truck } from "lucide-react";
+import { TripRowRepeatButtons } from "../TripRepeatActions";
 import { PageHeader } from "../PageHeader";
 import { DataGate } from "../DataGate";
 import { LicensePlate } from "../LicensePlate";
@@ -245,6 +246,7 @@ function TripTable({
                         </Link>
                       </Tooltip>
                     )}
+                    <TripRowRepeatButtons trip={trip} />
                     <Tooltip label={t("Voir les détails")}>
                       <Link
                         href={detailHref(trip.id)}
@@ -468,6 +470,9 @@ export function TripsPage() {
     <div>
       <PageHeader title={t("Trajets")} description={t("Historique et suivi temps réel.")}>
         <div className="flex gap-2">
+          <Button variant="secondary" asChild>
+            <Link href="/dashboard/manager/trips/templates">{t("Modèles")}</Link>
+          </Button>
           <Button variant="secondary" asChild>
             <Link href="/dashboard/manager/trips/return">{t("Enregistrer un retour")}</Link>
           </Button>
