@@ -13,6 +13,7 @@ import { TripStopsPanel } from "../TripStopsPanel";
 import { TripRouteMap } from "../TripRouteMap";
 import { TripManifestCard } from "../TripManifestCard";
 import { TripInterruptionNotice } from "../TripInterruptionNotice";
+import { TripReturnValidationCard } from "../TripReturnValidationCard";
 import { TripCancelDialog, TripEditDialog } from "../TripManageDialogs";
 import { useApiQuery } from "@/hooks/use-api-query";
 import {
@@ -45,7 +46,7 @@ export function TripDetail({ id }: { id: string }) {
   const searchParams = useSearchParams();
   const returnTab = searchParams.get("returnTab");
   const backHref =
-    returnTab && ["ongoing", "history", "live"].includes(returnTab)
+    returnTab && ["ongoing", "validate", "history", "live"].includes(returnTab)
       ? `/dashboard/manager/trips?tab=${returnTab}`
       : "/dashboard/manager/trips";
   const { data: trip, loading, error, refetch } = useApiQuery(() => fetchTrip(id), [id]);
@@ -61,7 +62,7 @@ export function TripDetail({ id }: { id: string }) {
   const live = trip?.status === "DEPARTED" || trip?.status === "ARRIVED";
   const modifiable = trip?.status === "SCHEDULED" || live;
   // Position partagée par le chauffeur et parcours réel (trajet en cours ou terminé).
-  const tracked = live || trip?.status === "COMPLETED";
+  const tracked = live || trip?.status === "COMPLETED" || trip?.status === "RETURN_DECLARED";
   const { data: positions, refetch: refetchPositions } = useApiQuery(
     () => (tracked ? fetchTripPositions(id).catch(() => null as TripPositions | null) : Promise.resolve(null as TripPositions | null)),
     [id, tracked]
@@ -183,6 +184,8 @@ export function TripDetail({ id }: { id: string }) {
             </div>
 
             <TripInterruptionNotice trip={trip} role="manager" />
+
+            <TripReturnValidationCard trip={trip} onChanged={refreshAll} />
 
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
               <MetricTile label={t("Chauffeur")} value={<span className="text-base">{driver ? (driverFullName(driver) ?? driverLabel(driver)) : "-"}</span>} icon={UserRound} />

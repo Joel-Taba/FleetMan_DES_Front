@@ -1,7 +1,8 @@
 import type { ApiTrip } from "@/lib/api/types/manager";
 import { listEntities } from "@/lib/offline/repositories/entity-store";
 
-const OPEN_TRIP_STATUSES = new Set(["DEPARTED", "ARRIVED"]);
+// Comme /trips/open : un retour déclaré par le chauffeur peut encore être enregistré par le gestionnaire.
+const OPEN_TRIP_STATUSES = new Set(["DEPARTED", "ARRIVED", "RETURN_DECLARED"]);
 
 export async function findOpenTripsFromCache(): Promise<ApiTrip[]> {
   const trips = await listEntities<ApiTrip>("trip");

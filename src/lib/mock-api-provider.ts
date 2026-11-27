@@ -9,6 +9,7 @@ import type {
   PageResponse,
   VehicleDocumentResponse,
 } from "@/lib/api/types/manager";
+import { CLOSURE_PATH, mockRequestReturnCorrection, mockTripClosure, mockValidateReturn } from "@/lib/trips/closure-mock";
 import { computeDocStatus } from "@/lib/documents";
 import { getCurrentUser } from "@/lib/auth/session";
 import { assertFiniteNumber } from "@/lib/numeric-input";
@@ -649,6 +650,12 @@ export class MockApiProvider {
     }
 
     // Trips
+    const closureGet = pathname.match(CLOSURE_PATH);
+    if (closureGet && !closureGet[2]) {
+      const t = db.trips.find((x) => x.id === closureGet[1]);
+      if (!t) throw new Error("Trajet introuvable");
+      return mockTripClosure(t);
+    }
     if (/^\/api\/v1\/trips\/[^/]+\/submissions$/.test(pathname)) {
       return [];
     }
@@ -671,7 +678,7 @@ export class MockApiProvider {
       return history;
     }
     if (pathname === "/api/v1/trips/open") {
-      return db.trips.filter((t) => t.status === "DEPARTED" || t.status === "ARRIVED");
+      return db.trips.filter((t) => t.status === "DEPARTED" || t.status === "ARRIVED" || t.status === "RETURN_DECLARED");
     }
     if (pathname === "/api/v1/trips") {
       let list = db.trips;
@@ -1267,6 +1274,15 @@ export class MockApiProvider {
       return expense;
     }
 
+    const closurePost = pathname.match(CLOSURE_PATH);
+    if (closurePost && closurePost[2]) {
+      const t = db.trips.find((x) => x.id === closurePost[1]);
+      if (!t) throw new Error("Trajet introuvable");
+      const view = closurePost[2] === "validate" ? mockValidateReturn(t, body as Parameters<typeof mockValidateReturn>[1]) : mockRequestReturnCorrection(t, body as { reason?: string });
+      this.persist(db);
+      return view;
+    }
+
     if (pathname === "/api/v1/trips/return") {
       const code = String(body.tripCode ?? "").toUpperCase();
       const trip = db.trips.find((t) => t.tripCode?.toUpperCase() === code);
@@ -1274,7 +1290,8 @@ export class MockApiProvider {
       if (trip.status === "COMPLETED" || trip.status === "CANCELLED") {
         throw new Error("Trajet déjà clôturé");
       }
-      if (!IN_PROGRESS_TRIP_STATUSES.has(trip.status)) {
+      // Retour déclaré par le chauffeur : le gestionnaire peut aussi enregistrer le retour lui-même.
+      if (!IN_PROGRESS_TRIP_STATUSES.has(trip.status) && trip.status !== "RETURN_DECLARED") {
         throw new Error("Le départ de ce trajet n'a pas été enregistré : lancez-le avant d'enregistrer son retour.");
       }
       const returnKm = body.returnKmIndex != null
