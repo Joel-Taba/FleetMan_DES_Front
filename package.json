@@ -12,6 +12,7 @@
     "lint": "next lint",
     "test:numeric": "npx --yes tsx --test src/lib/numeric-input.test.ts",
     "test:planning": "npx --yes tsx --test src/components/dashboard/planning/planning-utils.test.ts",
+    "test:trips": "npx --yes tsx --test src/lib/trips/*.test.ts",
     "test:offline": "npx --yes tsx --test src/lib/offline/**/*.test.ts src/lib/offline/*.test.ts",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium"

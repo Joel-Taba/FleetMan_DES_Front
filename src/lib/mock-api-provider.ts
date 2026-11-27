@@ -11,6 +11,7 @@ import type {
 } from "@/lib/api/types/manager";
 import { CLOSURE_PATH, mockRequestReturnCorrection, mockTripClosure, mockValidateReturn } from "@/lib/trips/closure-mock";
 import { computeDocStatus } from "@/lib/documents";
+import { mockTripExpensesGet, mockTripExpensesPost } from "@/lib/trips/trip-expenses-mock";
 import { getCurrentUser } from "@/lib/auth/session";
 import { assertFiniteNumber } from "@/lib/numeric-input";
 import {
@@ -541,6 +542,8 @@ export class MockApiProvider {
     // Check-list avant départ (agent F).
     const checklistResult = mockChecklistGet(db.trips, pathname, params);
     if (checklistResult !== undefined) return checklistResult;
+    const tripExpenses = mockTripExpensesGet(db, pathname);
+    if (tripExpenses) return tripExpenses;
 
     // Auth / health
     if (pathname === "/api/v1/health/public-stats") return buildPublicStats(db);
@@ -1115,6 +1118,11 @@ export class MockApiProvider {
     if (checklistPost !== undefined) {
       this.persist(db);
       return checklistPost;
+    }
+    const tripExpense = mockTripExpensesPost(db, pathname, body);
+    if (tripExpense) {
+      this.persist(db);
+      return tripExpense;
     }
 
     const lifecycleResult = this.postLifecycle(db, pathname, body);

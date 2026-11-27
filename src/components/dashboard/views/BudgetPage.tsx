@@ -6,8 +6,9 @@ import { useState, useMemo, useEffect } from "react";
 import {
   BarChart3, Wallet, Plus, TrendingUp, TrendingDown, AlertTriangle,
   CheckCircle2, XCircle, Clock, RefreshCw,
-  Search
+  Search, Route, X
 } from "lucide-react";
+import Link from "next/link";
 import { PageHeader } from "../PageHeader";
 import { DataGate } from "../DataGate";
 import { Button } from "@/components/ui/button";
@@ -33,6 +34,7 @@ import {
   useManagerBudgets,
   useManagerExpenses,
   useManagerFleets,
+  useManagerTrips,
   useManagerVehicles,
 } from "@/lib/offline/hooks/useManagerResources";
 import { BudgetSyncBadge, ExpenseSyncBadge } from "@/components/offline/EntitySyncBadges";
@@ -53,6 +55,9 @@ const EXPENSE_TYPE_LABELS: Record<ExpenseType, string> = {
   INCIDENT: "Incident",
   FINE: "Amende",
   TOLL: "Péage",
+  PARKING: "Stationnement",
+  MEAL: "Repas",
+  LODGING: "Hébergement",
   OTHER: "Autre",
 };
 
@@ -62,6 +67,9 @@ const EXPENSE_TYPE_COLORS: Record<ExpenseType, string> = {
   INCIDENT: "bg-red-100 text-red-800",
   FINE: "bg-purple-100 text-purple-800",
   TOLL: "bg-cyan-100 text-cyan-800",
+  PARKING: "bg-sky-100 text-sky-800",
+  MEAL: "bg-amber-100 text-amber-800",
+  LODGING: "bg-indigo-100 text-indigo-800",
   OTHER: "bg-gray-100 text-gray-700",
 };
 
@@ -382,17 +390,28 @@ function ExpensesTab({
   error,
   vehicles,
   onRefetch,
+  tripCodes,
+  initialTripId,
 }: {
   expenses: ExpenseResponse[];
   loading: boolean;
   error: string | null;
   vehicles: { id: string; licensePlate: string }[];
   onRefetch: () => void;
+  /** Code de chaque trajet connu (id → TRJ-…), pour la colonne « Trajet ». */
+  tripCodes: Map<string, string>;
+  /** Trajet demandé par l'URL (?tripId=), depuis la fiche du trajet. */
+  initialTripId: string | null;
 }) {
   const { t } = useLang();
   const [search, setSearch] = useState("");
   const [filterStatus, setFilterStatus] = useState<string>("ALL");
   const [filterType, setFilterType] = useState<string>("ALL");
+  // ALL, LINKED (rattachés à un trajet), NONE (sans trajet) ou l'id d'un trajet précis.
+  const [filterTrip, setFilterTrip] = useState<string>(initialTripId ?? "ALL");
+  useEffect(() => {
+    if (initialTripId) setFilterTrip(initialTripId);
+  }, [initialTripId]);
 
   const filtered = useMemo(() => {
     return expenses.filter(e => {
@@ -402,9 +421,13 @@ function ExpensesTab({
         (e.driverFullName ?? "").toLowerCase().includes(search.toLowerCase());
       const matchStatus = filterStatus === "ALL" || e.status === filterStatus;
       const matchType = filterType === "ALL" || e.expenseType === filterType;
-      return matchSearch && matchStatus && matchType;
+      const matchTrip =
+        filterTrip === "ALL" ||
+        (filterTrip === "LINKED" ? Boolean(e.tripId) : filterTrip === "NONE" ? !e.tripId : e.tripId === filterTrip);
+      return matchSearch && matchStatus && matchType && matchTrip;
     });
-  }, [expenses, search, filterStatus, filterType]);
+  }, [expenses, search, filterStatus, filterType, filterTrip]);
+  const specificTrip = filterTrip !== "ALL" && filterTrip !== "LINKED" && filterTrip !== "NONE" ? filterTrip : null;
 
   const pendingCount = expenses.filter(e => e.status === "PENDING").length;
 
@@ -431,6 +454,23 @@ function ExpensesTab({
               <option key={t} value={t}>{EXPENSE_TYPE_LABELS[t]}</option>
             ))}
           </select>
+          {specificTrip ? (
+            <Badge variant="outline" className="gap-1.5 self-center py-1">
+              <Route className="h-3.5 w-3.5" />
+              {t("Trajet")} {tripCodes.get(specificTrip) ?? specificTrip.slice(0, 8)}
+              <button type="button" aria-label={t("Retirer le filtre")} onClick={() => setFilterTrip("ALL")}>
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </Badge>
+          ) : (
+            <select value={filterTrip} onChange={e => setFilterTrip(e.target.value)}
+              aria-label={t("Trajet")}
+              className="rounded-md border bg-background px-3 py-2 text-sm">
+              <option value="ALL">{t("Avec ou sans trajet")}</option>
+              <option value="LINKED">{t("Rattachées à un trajet")}</option>
+              <option value="NONE">{t("Sans trajet")}</option>
+            </select>
+          )}
         </div>
         <div className="flex items-center gap-3">
           {pendingCount > 0 && (
@@ -454,6 +494,7 @@ function ExpensesTab({
                 <th className="text-left px-4 py-3 font-medium text-muted-foreground">Date</th>
                 <th className="text-left px-4 py-3 font-medium text-muted-foreground">{t("Statut")}</th>
                 <th className="text-left px-4 py-3 font-medium text-muted-foreground">{t("Source")}</th>
+                <th className="text-left px-4 py-3 font-medium text-muted-foreground">{t("Trajet")}</th>
                 <th className="px-4 py-3"></th>
               </tr>
             </thead>
@@ -499,6 +540,17 @@ function ExpensesTab({
                       {exp.sourceType === "AUTO" ? t("Auto") : t("Manuel")}
                     </span>
                   </td>
+                  <td className="px-4 py-3 whitespace-nowrap">
+                    {exp.tripId ? (
+                      <Link href={`/dashboard/manager/trips/${exp.tripId}`}
+                        className="inline-flex items-center gap-1 font-mono text-xs text-primary hover:underline">
+                        <Route className="h-3.5 w-3.5" />
+                        {tripCodes.get(exp.tripId) ?? t("Voir le trajet")}
+                      </Link>
+                    ) : (
+                      <span className="text-xs text-muted-foreground">-</span>
+                    )}
+                  </td>
                   <td className="px-4 py-3">
                     <ExpenseActions expense={exp} onChanged={onRefetch} />
                   </td>
@@ -518,10 +570,23 @@ export function BudgetPage() {
   const { t } = useLang();
   // Onglet ouvert depuis une notification (?tab=expenses) : lu côté client, sans Suspense.
   const [tab, setTab] = useState("budgets");
+  const [tripFilter, setTripFilter] = useState<string | null>(null);
   useEffect(() => {
-    const requested = new URLSearchParams(window.location.search).get("tab");
+    const query = new URLSearchParams(window.location.search);
+    const requested = query.get("tab");
     if (requested === "expenses" || requested === "tracking" || requested === "budgets") setTab(requested);
+    // Depuis la fiche d'un trajet : ses frais, dans l'onglet des dépenses.
+    const tripId = query.get("tripId");
+    if (tripId) {
+      setTripFilter(tripId);
+      setTab("expenses");
+    }
   }, []);
+  const { data: trips } = useManagerTrips();
+  const tripCodes = useMemo(
+    () => new Map((trips ?? []).filter((tr) => tr.tripCode).map((tr) => [tr.id, tr.tripCode as string] as const)),
+    [trips]
+  );
   const { data: budgets, loading: bLoading, error: bError, refetch: reBudgets } =
     useManagerBudgets();
   const { data: expenses, loading: eLoading, error: eError, refetch: reExpenses } =
@@ -552,7 +617,8 @@ export function BudgetPage() {
     const sum = (type: string) => approved.filter((e) => e.expenseType === type).reduce((s, e) => s + e.amount, 0);
     return {
       ...summary,
-      fuel: sum("FUEL"), maintenance: sum("MAINTENANCE"), incident: sum("INCIDENT"), fine: sum("FINE"), toll: sum("TOLL"), other: sum("OTHER"),
+      fuel: sum("FUEL"), maintenance: sum("MAINTENANCE"), incident: sum("INCIDENT"), fine: sum("FINE"), toll: sum("TOLL"),
+      parking: sum("PARKING"), meal: sum("MEAL"), lodging: sum("LODGING"), other: sum("OTHER"),
       total: approved.reduce((s, e) => s + e.amount, 0),
     };
   }, [scopeFleet, summary, scoped.expenses]);
@@ -667,8 +733,14 @@ export function BudgetPage() {
                 ["INCIDENT", shownSummary.incident],
                 ["FINE", shownSummary.fine],
                 ["TOLL", shownSummary.toll],
+                ["PARKING", shownSummary.parking ?? 0],
+                ["MEAL", shownSummary.meal ?? 0],
+                ["LODGING", shownSummary.lodging ?? 0],
                 ["OTHER", shownSummary.other],
-              ] as [ExpenseType, number][]).map(([type, val]) => (
+              ] as [ExpenseType, number][])
+                // Les nouveaux types n'apparaissent que s'ils ont servi, pour garder la grille lisible.
+                .filter(([type, val]) => val > 0 || !["PARKING", "MEAL", "LODGING"].includes(type))
+                .map(([type, val]) => (
                 <div key={type} className="text-center">
                   <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-medium ${EXPENSE_TYPE_COLORS[type]}`}>
                     {t(EXPENSE_TYPE_LABELS[type])}
@@ -736,6 +808,8 @@ export function BudgetPage() {
             error={eError}
             vehicles={vehicleList}
             onRefetch={reExpenses}
+            tripCodes={tripCodes}
+            initialTripId={tripFilter}
           />
         </TabsContent>
       </Tabs>

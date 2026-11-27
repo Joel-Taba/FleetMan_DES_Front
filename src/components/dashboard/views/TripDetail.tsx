@@ -12,6 +12,7 @@ import { LicensePlate } from "../LicensePlate";
 import { TripStopsPanel } from "../TripStopsPanel";
 import { TripRouteMap } from "../TripRouteMap";
 import { TripManifestCard } from "../TripManifestCard";
+import { TripExpensesCard } from "../TripExpensesCard";
 import { TripInterruptionNotice } from "../TripInterruptionNotice";
 import { TripChecklistCard } from "../TripChecklistCard";
 import { TripReturnValidationCard } from "../TripReturnValidationCard";
@@ -226,6 +227,7 @@ export function TripDetail({ id }: { id: string }) {
             </div>
 
             <TripManifestCard trip={trip} onChanged={refreshAll} />
+            <TripExpensesCard trip={trip} />
 
             {submissions.length > 0 && (
               <SectionCard title={t("Changements de chargement signalés")} icon={PackageCheck} flush>

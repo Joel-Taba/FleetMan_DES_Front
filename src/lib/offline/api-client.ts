@@ -82,8 +82,12 @@ function isMutationMethod(method?: string): boolean {
   return m === "POST" || m === "PUT" || m === "PATCH" || m === "DELETE";
 }
 
+/** Sous-chemins qui ne renvoient pas l'entité de leur préfixe (ex. frais d'un trajet) : jamais cachés comme tels. */
+const NON_ENTITY_PATHS: RegExp[] = [/^\/api\/v1\/trips\/[^/]+\/expenses$/];
+
 function resolveEntityTypeForGet(path: string): EntityType | null {
   const normalized = path.split("?")[0];
+  if (NON_ENTITY_PATHS.some((re) => re.test(normalized))) return null;
   const match = GET_PATH_ENTITY.find(
     (entry) =>
       normalized === entry.prefix || normalized.startsWith(`${entry.prefix}/`)
