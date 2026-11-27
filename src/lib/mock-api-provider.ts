@@ -1,3 +1,4 @@
+import { handleRepeatMock, NOT_HANDLED } from "@/lib/trips/repeat-mock";
 import type {
   IncidentResponse,
   ApiDriver,
@@ -531,9 +532,21 @@ export class MockApiProvider {
     };
   }
 
+  /** Routes des trajets répétés, servies par lib/trips/repeat-mock. */
+  private static repeatRoute(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body: Record<string, unknown> | undefined, db: MockDatabase) {
+    const { pathname, params } = parsePath(path);
+    return handleRepeatMock(method, pathname, params, body, {
+      db: db as unknown as Parameters<typeof handleRepeatMock>[4]["db"],
+      persist: () => this.persist(db),
+      createTrip: (tripBody) => this.post("/api/v1/trips", tripBody),
+    });
+  }
+
   static async get(path: string): Promise<unknown> {
     await delay();
     const db = this.db();
+    const repeated = await this.repeatRoute("GET", path, undefined, db); // trajets répétés (lib/trips/repeat-mock)
+    if (repeated !== NOT_HANDLED) return repeated;
     const { pathname, params } = parsePath(path);
 
     // Auth / health
@@ -1096,6 +1109,8 @@ export class MockApiProvider {
   static async post(path: string, body: Record<string, unknown>): Promise<unknown> {
     await delay();
     const db = this.db();
+    const repeated = await this.repeatRoute("POST", path, body, db); // trajets répétés (lib/trips/repeat-mock)
+    if (repeated !== NOT_HANDLED) return repeated;
     const { pathname } = parsePath(path);
 
     const lifecycleResult = this.postLifecycle(db, pathname, body);
@@ -2049,6 +2064,8 @@ export class MockApiProvider {
   static async patch(path: string, body?: Record<string, unknown>): Promise<unknown> {
     await delay();
     const db = this.db();
+    const repeated = await this.repeatRoute("PATCH", path, body, db); // trajets répétés (lib/trips/repeat-mock)
+    if (repeated !== NOT_HANDLED) return repeated;
     const { pathname } = parsePath(path);
 
     const assignmentStatus = pathname.match(/^\/api\/v1\/assignments\/([^/]+)\/status$/);
@@ -2357,6 +2374,8 @@ export class MockApiProvider {
   static async delete(path: string): Promise<unknown> {
     await delay();
     const db = this.db();
+    const repeated = await this.repeatRoute("DELETE", path, undefined, db); // trajets répétés (lib/trips/repeat-mock)
+    if (repeated !== NOT_HANDLED) return repeated;
     const { pathname } = parsePath(path);
 
     const docArchive = pathname.match(/^\/api\/v1\/documents\/([^/]+)$/);
