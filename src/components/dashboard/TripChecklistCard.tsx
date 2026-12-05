@@ -15,8 +15,8 @@ import type { ApiTrip } from "@/lib/api/types/manager";
 import { openSecureFile, useSecureFile } from "@/lib/files/secure-file";
 import { useLang } from "@/lib/i18n";
 import {
-  CHECKLIST_ITEMS,
   CHECKLIST_STATE_LABELS,
+  checklistItemsFor,
   checklistStateVariant,
   emptyAnswers,
   evaluateChecklist,
@@ -70,6 +70,10 @@ export function TripChecklistCard({ trip, onChanged }: { trip: ApiTrip; onChange
   // Après le départ, la carte ne reste que s'il y a une check-list ou un contournement à garder en mémoire.
   if (!scheduled && !data.checklist && !data.waiver) return null;
   const c = data.checklist;
+  // Points de ce trajet : selon le type du véhicule (moto, bus, poids lourd…) et la remorque attelée.
+  const checkItems = data.expectedItems?.length
+    ? data.expectedItems
+    : checklistItemsFor(data.vehicleTypeCode, Boolean(data.tripTrailerId));
 
   async function run(action: () => Promise<unknown>, close: () => void) {
     setBusy(true);
@@ -105,13 +109,13 @@ export function TripChecklistCard({ trip, onChanged }: { trip: ApiTrip; onChange
   function openFill() {
     setAnswers(
       c && c.valid
-        ? CHECKLIST_ITEMS.map((i) => {
+        ? checkItems.map((i) => {
             const prev = c.items.find((x) => x.itemCode === i.code);
             return prev
               ? { itemCode: i.code, status: prev.status, severity: prev.severity ?? null, comment: prev.comment ?? "", photoUrl: prev.photoUrl ?? null }
               : { itemCode: i.code, status: "OK" as const, severity: null, comment: "", photoUrl: null };
           })
-        : emptyAnswers()
+        : emptyAnswers(checkItems)
     );
     setError(null);
     setFillOpen(true);
@@ -136,7 +140,7 @@ export function TripChecklistCard({ trip, onChanged }: { trip: ApiTrip; onChange
   }
 
   function submitFill() {
-    const evaluation = evaluateChecklist(answers);
+    const evaluation = evaluateChecklist(answers, checkItems);
     if ("error" in evaluation) {
       setError(t(evaluation.error));
       return;
@@ -281,8 +285,10 @@ export function TripChecklistCard({ trip, onChanged }: { trip: ApiTrip; onChange
             </DialogDescription>
           </DialogHeader>
           <ul className="space-y-3">
-            {CHECKLIST_ITEMS.map((item) => {
-              const a = answers.find((x) => x.itemCode === item.code)!;
+            {checkItems.map((item, index) => {
+              const a = answers.find((x) => x.itemCode === item.code);
+              if (!a) return null;
+              const firstTrailerItem = item.target === "TRAILER" && checkItems[index - 1]?.target !== "TRAILER";
               const choices: { status: ChecklistAnswer["status"]; label: string }[] = [
                 { status: "OK", label: t("OK") },
                 { status: "DEFECT", label: t("Défaut") },
@@ -290,6 +296,9 @@ export function TripChecklistCard({ trip, onChanged }: { trip: ApiTrip; onChange
               ];
               return (
                 <li key={item.code} className="rounded-xl border border-border/60 p-3">
+                  {firstTrailerItem ? (
+                    <p className="-mt-1 mb-2 text-xs font-semibold uppercase tracking-wide text-primary">{t("Remorque attelée")}</p>
+                  ) : null}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-sm font-medium">{t(item.label)}</span>
                     <div className="flex gap-1">

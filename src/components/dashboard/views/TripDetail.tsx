@@ -19,6 +19,7 @@ import { TripReturnValidationCard } from "../TripReturnValidationCard";
 import { TripCancelDialog, TripEditDialog } from "../TripManageDialogs";
 import { TripRepeatActions } from "../TripRepeatActions";
 import { TripCrewCard } from "../crew/TripCrewCard";
+import { TripCouplingCard } from "../coupling/TripCouplingCard";
 import { useApiQuery } from "@/hooks/use-api-query";
 import {
   approveTripSubmission,
@@ -211,6 +212,7 @@ export function TripDetail({ id }: { id: string }) {
               <div className="space-y-6 xl:col-span-2">
                 <TripRouteMap trip={trip} positions={positions} />
                 <TripCrewCard trip={trip} driverName={driver ? (driverFullName(driver) ?? driverLabel(driver)) : "-"} />
+                <TripCouplingCard trip={trip} onChanged={refreshAll} />
                 <SectionCard title={t("Informations")} icon={Info}>
                   <dl className="grid gap-4 sm:grid-cols-2">
                     <InfoRow label={t("Départ")} value={formatTripDateTime(trip.startDate, trip.startTime)} />

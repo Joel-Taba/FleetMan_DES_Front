@@ -351,6 +351,9 @@ export type ApiTrip = {
   arrivalNotes?: string | null;
   /** Poste (affectation) pendant lequel le trajet est effectué. */
   assignmentId?: string | null;
+  /** Remorque attelée au véhicule du trajet, et sa plaque (nulles sans remorque). */
+  trailerId?: string | null;
+  trailerPlate?: string | null;
   cancelReason?: string | null;
   departureRegisteredAt?: string | null;
   /** Véhicule immobilisé par un incident grave pendant le trajet (mission suspendue). */

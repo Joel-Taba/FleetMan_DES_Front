@@ -38,6 +38,8 @@ import { prefillDeparture, prefillManifest, prefillSchedule, prefillStops, useTr
 import { TripCrewPicker } from "../crew/TripCrewPicker";
 import { addCrewAfterCreate } from "@/lib/api/trip-crew";
 import { crewFromBlueprint, type CrewDraft } from "@/lib/trips/crew";
+import { trailerFromBlueprint, type TrailerDraft } from "@/lib/trips/coupling";
+import { attachTrailer } from "@/lib/api/trip-coupling";
 
 const STEPS = [
   { id: 1, label: "Créneau" },
@@ -122,6 +124,9 @@ export function TripPlanForm() {
   const [createdCode, setCreatedCode] = useState<string | null>(null);
   const [crew, setCrew] = useState<CrewDraft[]>([]);
   const [crewWarning, setCrewWarning] = useState<string | null>(null);
+  // Remorque de la trame (duplication) : attelée après la création, refus signalé.
+  const [trailerDraft, setTrailerDraft] = useState<TrailerDraft | null>(null);
+  const [trailerWarning, setTrailerWarning] = useState<string | null>(null);
 
   const { fleetId: scopeFleet } = useFleetScope((fleets ?? []).map((f) => f.id));
   const effectiveFleetId = fleetId || scopeFleet || fleets?.[0]?.id || "";
@@ -164,6 +169,7 @@ export function TripPlanForm() {
     setProposed({ vehicleId: bp.vehicleId ?? "", driverId: bp.driverId ?? "" });
     // Équipage de la trame : chaque équipier est revérifié à l'ajout, un refus est signalé après création.
     setCrew(crewFromBlueprint(bp.extensions));
+    setTrailerDraft(trailerFromBlueprint(bp.extensions));
   }, [prefill]);
   // Nouvelle date ou heure : le retour prévu et les heures des arrêts suivent (durée et écarts conservés).
   useEffect(() => {
@@ -409,8 +415,16 @@ export function TripPlanForm() {
       setCreatedCode(trip.tripCode ?? null);
       // Équipage : ajouté après la création (chaque équipier est revérifié par le serveur).
       const crewFailures = crew.length > 0 && trip.id && !offline ? await addCrewAfterCreate(trip.id, crew) : [];
-      if (crewFailures.length > 0) {
-        setCrewWarning(crewFailures.map((f) => `${f.name} : ${f.message}`).join(" "));
+      // Remorque du trajet d'origine : attelée après la création (contrôles du serveur).
+      let trailerFailure: string | null = null;
+      if (trailerDraft && trip.id && !offline) {
+        trailerFailure = await attachTrailer(trip.id, trailerDraft.trailerId)
+          .then(() => null)
+          .catch((err: unknown) => `${trailerDraft.plate} : ${err instanceof Error ? err.message : t("Action impossible.")}`);
+      }
+      if (crewFailures.length > 0 || trailerFailure) {
+        if (crewFailures.length > 0) setCrewWarning(crewFailures.map((f) => `${f.name} : ${f.message}`).join(" "));
+        if (trailerFailure) setTrailerWarning(trailerFailure);
         setTimeout(() => router.push(`/dashboard/manager/trips/${trip.id}`), 6000);
         return;
       }
@@ -448,6 +462,9 @@ export function TripPlanForm() {
       {createdCode && (
         <div className="mb-4 rounded-lg border border-emerald-500/40 bg-emerald-500/10 p-4 text-sm">
           {t("Trajet planifié. Code trajet :")} <strong className="font-mono">{createdCode}</strong>
+          {trailerWarning && (
+            <p className="mt-2 text-warning">{t("Remorque non attelée, à faire depuis la fiche du trajet :")} {trailerWarning}</p>
+          )}
           {crewWarning && (
             <p className="mt-2 text-warning">{t("Équipier(s) non ajouté(s), à compléter depuis la fiche du trajet :")} {crewWarning}</p>
           )}

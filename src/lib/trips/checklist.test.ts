@@ -37,3 +37,19 @@ describe("check-list avant départ (même règle que le backend)", () => {
     assert.equal(checklistOpensAt("2026-11-27", "08:00:00").getTime(), new Date("2026-11-26T20:00:00").getTime());
   });
 });
+
+describe("checklist by vehicle type", () => {
+  it("gives each family its own points, plus the trailer's when attached", async () => {
+    const { checklistItemsFor, emptyAnswers, evaluateChecklist, checklistVerdict } = await import("./checklist");
+    const moto = checklistItemsFor("BIKE").map((i) => i.code);
+    assert.ok(moto.includes("HELMETS") && !moto.includes("WIPERS_MIRRORS"));
+    assert.ok(checklistItemsFor("BUS").some((i) => i.code === "EMERGENCY_EXITS"));
+    const rig = checklistItemsFor("TRUCK", true);
+    assert.ok(rig.some((i) => i.code === "COUPLING" && i.target === "TRAILER"));
+    assert.deepEqual(evaluateChecklist(emptyAnswers(rig), rig), { result: "OK" });
+    assert.ok("error" in evaluateChecklist(emptyAnswers(), checklistItemsFor("BIKE")));
+    const c = { vehicleId: "v", trailerId: null, result: "OK" as const, decision: null };
+    assert.equal(checklistVerdict("v", c, false, "t1").state, "OUTDATED");
+    assert.equal(checklistVerdict("v", { ...c, trailerId: "t1" }, false, "t1").state, "OK");
+  });
+});
