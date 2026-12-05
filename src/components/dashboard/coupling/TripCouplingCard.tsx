@@ -104,7 +104,7 @@ export function TripCouplingCard({ trip, onChanged }: { trip: ApiTrip; onChanged
             </ul>
           ) : null}
           <p className="text-xs text-muted-foreground">
-            {t("Le chauffeur et le second chauffeur doivent avoir le permis E. La check-list avant départ inclut alors les points de la remorque.")}
+            {t("Le chauffeur et le second chauffeur doivent avoir le permis de la remorque (E, ou B pour une remorque légère). La check-list avant départ inclut alors les points de la remorque.")}
           </p>
         </div>
       ) : null}

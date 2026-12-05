@@ -139,7 +139,7 @@ export function VehiclesList() {
   }
 
   const selectedTypeCode = typeById.get(form.vehicleTypeId)?.code ?? null;
-  const isTrailer = selectedTypeCode === "TRAILER";
+  const isTrailer = selectedTypeCode === "TRAILER" || selectedTypeCode === "LIGHT_TRAILER";
 
   /** Contrôle l'étape courante avant de passer à la suivante. */
   function nextStep() {

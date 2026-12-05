@@ -70,7 +70,7 @@ export function validateVehicleSpecs(
   input: Pick<VehicleCreateInput, "fuelType" | "tankCapacity" | "totalSeatNumber" | "averageFuelConsumption" | "initialOdometer">,
   vehicleTypeCode?: string | null
 ): VehicleValidationResult {
-  const trailer = vehicleTypeCode?.toUpperCase() === "TRAILER";
+  const trailer = ["TRAILER", "LIGHT_TRAILER"].includes(vehicleTypeCode?.toUpperCase() ?? "");
   if (!trailer && !input.fuelType) {
     return { ok: false, message: tr("Le type de carburant est obligatoire.") };
   }

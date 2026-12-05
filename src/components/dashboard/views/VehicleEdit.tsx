@@ -95,7 +95,7 @@ export function VehicleEdit({ id }: { id: string }) {
     return value.trim() === "" || !Number.isFinite(n) ? null : n;
   };
   const typeCode = vehicleTypes?.find((vt) => vt.id === form.vehicleTypeId)?.code ?? null;
-  const isTrailer = typeCode === "TRAILER";
+  const isTrailer = typeCode === "TRAILER" || typeCode === "LIGHT_TRAILER";
 
   async function saveVehicle() {
     if (!vehicle) return;

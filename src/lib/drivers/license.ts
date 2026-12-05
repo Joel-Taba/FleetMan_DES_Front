@@ -11,6 +11,7 @@ const DEFAULT_CATEGORY_BY_TYPE: Record<string, string> = {
   TRUCK: "C", TRACTOR: "C",
   BUS: "D", MINIBUS: "D",
   TRAILER: "E",
+  LIGHT_TRAILER: "B",
 };
 
 type LicenseLike = { docType: string; licenseCategories?: string | null; expiryDate?: string | null
