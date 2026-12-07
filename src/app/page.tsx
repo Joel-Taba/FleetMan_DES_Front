@@ -2,7 +2,6 @@ import { Header } from "@/components/fleetman/Header";
 import { PricingSection } from "@/components/fleetman/PricingSection";
 import { Footer } from "@/components/fleetman/Footer";
 import {
-  DayTimeline,
   FeatureStrip,
   GettingStarted,
   LandingClosing,
@@ -23,7 +22,6 @@ export default function HomePage() {
       <StatsBand />
       <SolutionShowcase />
       <RoleSplit />
-      <DayTimeline />
       <ModuleGrid />
       <GettingStarted />
       <PricingSection />

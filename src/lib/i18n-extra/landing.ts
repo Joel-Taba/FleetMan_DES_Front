@@ -127,6 +127,7 @@ export const EN: Record<string, string> = {
   "Voiture, fourgonnette, camion et SUV d'une même flotte": "Car, van, truck and SUV from one fleet",
   "Voitures, utilitaires, camions, bus, motos": "Cars, vans, trucks, buses, motorbikes",
   "Votre partenaire de gestion de flotte": "Your fleet management partner",
+  "Voir les fonctionnalités": "See the features",
 };
 
 export const DE: Record<string, string> = {
@@ -257,6 +258,7 @@ export const DE: Record<string, string> = {
   "Voiture, fourgonnette, camion et SUV d'une même flotte": "Pkw, Transporter, Lkw und SUV einer Flotte",
   "Voitures, utilitaires, camions, bus, motos": "Pkw, Transporter, Lkw, Busse, Motorräder",
   "Votre partenaire de gestion de flotte": "Ihr Partner für Flottenmanagement",
+  "Voir les fonctionnalités": "Funktionen ansehen",
 };
 
 export const ES: Record<string, string> = {
@@ -387,4 +389,5 @@ export const ES: Record<string, string> = {
   "Voiture, fourgonnette, camion et SUV d'une même flotte": "Coche, furgoneta, camión y SUV de una misma flota",
   "Voitures, utilitaires, camions, bus, motos": "Coches, furgonetas, camiones, autobuses, motos",
   "Votre partenaire de gestion de flotte": "Su socio en gestión de flotas",
+  "Voir les fonctionnalités": "Ver las funcionalidades",
 };

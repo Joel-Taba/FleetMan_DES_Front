@@ -9,11 +9,9 @@ import {
   Building2,
   Car,
   Gauge,
-  MapPin,
-  Play,
+  LogIn,
   ShieldCheck,
   Users,
-  Zap,
   CalendarClock,
   Check,
   ChevronDown,
@@ -36,23 +34,10 @@ import { LicensePlate } from "@/components/dashboard/LicensePlate";
 import { useLang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import { fetchPublicStats, type PublicStats } from "@/lib/api/public";
+import { useReveal } from "@/hooks/use-reveal";
 
 // ── En-tête : le produit lui-même ────────────────────────────────────────────
 
-/** Étiquette en verre posée sur l'image des véhicules. */
-function GlassTag({ icon: Icon, label, className }: { icon: typeof MapPinned; label: string; className?: string }) {
-  return (
-    <span
-      className={cn(
-        "absolute hidden items-center gap-2 rounded-xl border border-white/30 bg-white/15 px-3 py-2 text-xs font-semibold leading-tight text-white shadow-lg backdrop-blur-md sm:inline-flex",
-        className
-      )}
-    >
-      <Icon className="h-4 w-4 shrink-0 text-sky-200" />
-      {label}
-    </span>
-  );
-}
 
 export function LandingHero() {
   const { t } = useLang();
@@ -69,11 +54,7 @@ export function LandingHero() {
 
       <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:px-8">
         <div className="min-w-0 motion-safe:animate-fade-in-up">
-          <p className="inline-flex items-center gap-2 rounded-full border border-primary/40 bg-primary/20 px-4 py-1.5 text-sm font-medium text-white backdrop-blur-md">
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary"><Zap className="h-3 w-3" /></span>
-            {t("Votre partenaire de gestion de flotte")}
-          </p>
-          <h1 className="mt-6 font-display text-5xl font-bold leading-[1.05] tracking-tight drop-shadow-[0_2px_12px_rgba(0,0,0,0.35)] sm:text-6xl lg:text-[4.2rem]">
+          <h1 className="font-display text-5xl font-bold leading-[1.05] tracking-tight drop-shadow-[0_2px_12px_rgba(0,0,0,0.35)] sm:text-6xl lg:text-[4.2rem]">
             Fleet<span className="text-sky-300">Man</span>
             <span className="block text-[0.82em]">{t("la gestion de flotte")}</span>
             <span className="block text-[0.82em] text-sky-300">{t("réinventée")}</span>
@@ -86,32 +67,12 @@ export function LandingHero() {
               <Link href="#solution">{t("Découvrir la plateforme")} <ArrowRight className="h-4 w-4" /></Link>
             </Button>
             <Button asChild size="lg" variant="outline" className="gap-3 rounded-full border-white/50 bg-white/5 pl-2 text-white backdrop-blur-sm hover:bg-white/15 hover:text-white">
-              <Link href="#journee">
-                <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/60"><Play className="h-3.5 w-3.5 fill-current" /></span>
-                {t("Voir une journée type")}
+              <Link href="/login">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/60"><LogIn className="h-4 w-4" /></span>
+                {t("Connexion")}
               </Link>
             </Button>
           </div>
-        </div>
-
-        <div className="relative min-w-0 motion-safe:animate-fade-in-up">
-          {/* Repère lumineux au-dessus du camion. */}
-          <div aria-hidden className="absolute left-1/2 top-[-12%] hidden -translate-x-1/2 flex-col items-center sm:flex">
-            <MapPin className="h-14 w-14 fill-primary text-white drop-shadow-[0_0_18px_rgba(38,150,228,0.9)]" />
-            <span className="mt-1 h-3 w-24 rounded-[50%] border-2 border-primary/70 motion-safe:animate-pulse" />
-          </div>
-          <GlassTag icon={MapPinned} label={t("Suivi en temps réel")} className="left-[2%] top-[4%]" />
-          <GlassTag icon={BarChart3} label={t("Gestion intelligente")} className="right-[18%] top-[-14%]" />
-          <GlassTag icon={ShieldCheck} label={t("Performance optimisée")} className="right-0 top-[10%]" />
-          <Image
-            src="/assets/landing/hero-vehicles.webp"
-            alt={t("Voiture, fourgonnette, camion et SUV d'une même flotte")}
-            width={1863}
-            height={588}
-            priority
-            sizes="(min-width: 1024px) 55vw, 100vw"
-            className="relative mt-10 h-auto w-full drop-shadow-[0_24px_30px_rgba(0,0,0,0.45)]"
-          />
         </div>
       </div>
     </section>
@@ -346,62 +307,54 @@ export function RoleSplit() {
   );
 }
 
-// ── Une journée avec FleetMan ────────────────────────────────────────────────
+// ── Modules : cartes de part et d'autre d'une ligne directrice ───────────────
 
-export function DayTimeline() {
-  const { t } = useLang();
-  const events: { time: string; who: "G" | "C"; title: string; detail: string; km?: string }[] = [
-    { time: "06:45", who: "C", title: t("Poste confirmé"), detail: t("Claire ouvre l'application et confirme son poste du jour sur DL-201-CC.") },
-    { time: "07:30", who: "G", title: t("Départ enregistré"), detail: t("Tournée de trois livraisons vers Kribi, manifeste joint, relevés de départ saisis."), km: "0 km" },
-    { time: "09:40", who: "C", title: t("Livraison à Edéa"), detail: t("Quantités livrées et photo de preuve ; le gestionnaire voit l'arrêt passer au vert."), km: "65 km" },
-    { time: "11:15", who: "C", title: t("Crevaison déclarée"), detail: t("Incident avec photo, véhicule encore roulable : la mission continue."), km: "118 km" },
-    { time: "11:20", who: "G", title: t("Incident pris en charge"), detail: t("Le dossier est ouvert, la position du camion suivie sur la carte.") },
-    { time: "13:05", who: "C", title: t("Plein sans réseau"), detail: t("120 L, ticket photographié hors couverture ; envoyé automatiquement à la reconnexion."), km: "160 km" },
-    { time: "16:30", who: "G", title: t("Retour au dépôt"), detail: t("321 km, carburant consommé calculé, dépense validée dans l'enveloppe de la flotte."), km: "321 km" },
-  ];
+type Module = { icon: typeof Truck; title: string; text: string; highlight?: boolean };
+
+/** Une étape de la ligne : la carte glisse depuis son côté quand elle entre à l'écran. */
+function ModuleStep({ module, index }: { module: Module; index: number }) {
+  const { ref, isVisible } = useReveal<HTMLLIElement>();
+  const left = index % 2 === 0;
+  const Icon = module.icon;
   return (
-    <section id="journee" className="relative overflow-hidden bg-fleet-dark py-24 text-white">
-      <div aria-hidden className="pointer-events-none absolute inset-0">
-        <Image src="/assets/landing/day-night-road.jpg" alt="" fill sizes="100vw" className="object-cover object-right opacity-60" />
-        <div className="absolute inset-0 bg-gradient-to-r from-fleet-dark via-fleet-dark/85 to-fleet-dark/40" />
-      </div>
-      <div className="relative mx-auto max-w-6xl px-4 lg:px-8">
-        <div className="flex flex-wrap items-end justify-between gap-6">
-          <div className="max-w-2xl">
-            <p className="text-sm font-semibold uppercase tracking-[0.14em] text-sky-300">{t("Une journée avec FleetMan")}</p>
-            <h2 className="mt-3 font-display text-3xl font-bold tracking-tight [text-wrap:balance] sm:text-4xl">
-              {t("Douala, Edéa, Kribi : une tournée suivie de bout en bout.")}
-            </h2>
-          </div>
-          <div className="flex items-center gap-4 text-sm text-white/70">
-            <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-sky-400" /> {t("Gestionnaire")}</span>
-            <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-full bg-amber-400" /> {t("Chauffeur")}</span>
-          </div>
-        </div>
-        <ol className="relative mt-14 space-y-0 border-l-2 border-dashed border-white/20 pl-8 lg:ml-24">
-          {events.map((e) => (
-            <li key={e.time + e.title} className="relative pb-9 last:pb-0">
-              <span className={cn("absolute -left-[41px] top-1 h-4 w-4 rounded-full ring-4 ring-fleet-dark", e.who === "G" ? "bg-sky-400" : "bg-amber-400")} />
-              <span className="absolute -left-[150px] top-0 hidden w-24 text-right font-mono text-sm tabular-nums text-white/60 lg:block">{e.time}</span>
-              <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <span className="font-mono text-sm tabular-nums text-white/60 lg:hidden">{e.time}</span>
-                <h3 className="font-display text-lg font-semibold">{e.title}</h3>
-                {e.km && <span className="rounded-md bg-white/10 px-2 py-0.5 font-mono text-xs text-white/70">{e.km}</span>}
-              </div>
-              <p className="mt-1 max-w-2xl text-[15px] leading-relaxed text-white/70">{e.detail}</p>
-            </li>
-          ))}
-        </ol>
-      </div>
-    </section>
+    <li ref={ref} className="relative grid pb-10 pl-16 last:pb-0 lg:grid-cols-2 lg:gap-24 lg:pl-0">
+      <span
+        aria-hidden
+        className={cn(
+          "absolute left-6 top-5 z-10 flex h-12 w-12 -translate-x-1/2 items-center justify-center rounded-full bg-primary text-white shadow-[0_0_24px_rgba(38,150,228,0.55)] ring-8 ring-fleet-dark transition-transform duration-500 lg:left-1/2",
+          !isVisible && "motion-safe:scale-50"
+        )}
+      >
+        <Icon className="h-5 w-5" />
+      </span>
+      <span
+        aria-hidden
+        className={cn(
+          "hidden self-center font-display text-6xl font-bold tabular-nums text-white/10 transition-opacity duration-700 lg:row-start-1 lg:block",
+          left ? "lg:col-start-2" : "lg:col-start-1 lg:text-right",
+          !isVisible && "motion-safe:opacity-0"
+        )}
+      >
+        {String(index + 1).padStart(2, "0")}
+      </span>
+      <article
+        className={cn(
+          "min-w-0 rounded-2xl border p-6 shadow-xl backdrop-blur-md transition-all duration-700 ease-out lg:row-start-1",
+          left ? "lg:col-start-1 lg:text-right" : "lg:col-start-2",
+          module.highlight ? "border-primary/60 bg-primary/90" : "border-white/10 bg-white/[0.06] hover:border-sky-300/40 hover:bg-white/[0.09]",
+          !isVisible && (left ? "motion-safe:-translate-x-12 motion-safe:opacity-0" : "motion-safe:translate-x-12 motion-safe:opacity-0")
+        )}
+      >
+        <h3 className="font-display text-lg font-semibold">{module.title}</h3>
+        <p className={cn("mt-1.5 text-[15px] leading-relaxed", module.highlight ? "text-white/90" : "text-white/70")}>{module.text}</p>
+      </article>
+    </li>
   );
 }
 
-// ── Modules ──────────────────────────────────────────────────────────────────
-
 export function ModuleGrid() {
   const { t } = useLang();
-  const modules = [
+  const modules: Module[] = [
     { icon: Truck, title: t("Parc et conformité"), text: t("Cycle de vie des véhicules, pièces obligatoires contrôlées, alertes avant expiration. Un véhicule sans assurance valide ne part pas.") },
     { icon: Route, title: t("Tournées multi-arrêts"), text: t("Créneaux sans conflit, manifeste par arrêt, preuves de livraison, échecs motivés, retour au dépôt calculé.") },
     { icon: CalendarClock, title: t("Plannings et postes"), text: t("Programmes publiés aux chauffeurs, accusés de réception, règles de temps de travail et absences datées.") },
@@ -411,36 +364,27 @@ export function ModuleGrid() {
     { icon: BarChart3, title: t("Indicateurs"), text: t("Coût au kilomètre, disponibilité, consommation, conformité documentaire et score des chauffeurs.") },
     { icon: Building2, title: t("Flottes séparées"), text: t("Chaque gestionnaire voit ses flottes ; un chauffeur ne conduit que les véhicules de sa flotte.") },
     { icon: WifiOff, title: t("Hors ligne"), text: t("Le chauffeur déclare sans réseau ; tout est synchronisé automatiquement au retour de la couverture.") },
+    { icon: Languages, title: t("Quatre langues, thème clair ou sombre"), text: t("Chacun choisit sa langue et son affichage, sur le web comme sur le téléphone."), highlight: true },
   ];
   return (
-    <section id="fonctionnalites" className="bg-background py-24">
-      <div className="mx-auto max-w-6xl px-4 lg:px-8">
-        <div className="grid gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-          <div className="lg:sticky lg:top-28 lg:self-start">
-            <p className="text-sm font-semibold uppercase tracking-[0.14em] text-primary">{t("Fonctionnalités")}</p>
-            <h2 className="mt-3 font-display text-3xl font-bold tracking-tight [text-wrap:balance] sm:text-4xl">{t("Tout le métier de la flotte, dans un seul outil.")}</h2>
-            <p className="mt-4 text-muted-foreground">{t("Conçu avec des transporteurs camerounais : montants en francs CFA, plaques locales, réseau intermittent et équipes réparties sur plusieurs villes.")}</p>
-            <div className="mt-6 flex flex-wrap gap-2">
-              {["LT-892-CE", "CE-456-AB", "GR-301-AA"].map((p) => <LicensePlate key={p} plate={p} className="text-xs" />)}
-            </div>
-          </div>
-          <div className="grid gap-px overflow-hidden rounded-2xl border border-border/70 bg-border/70 sm:grid-cols-2">
-            {modules.map(({ icon: Icon, title, text }) => (
-              <article key={title} className="min-w-0 bg-card p-6 transition-colors hover:bg-muted/40">
-                <Icon className="h-5 w-5 text-primary" />
-                <h3 className="mt-4 font-display text-base font-semibold">{title}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{text}</p>
-              </article>
-            ))}
-            <article className="flex min-w-0 flex-col justify-between bg-primary p-6 text-primary-foreground">
-              <Languages className="h-5 w-5" />
-              <div>
-                <h3 className="mt-4 font-display text-base font-semibold">{t("Quatre langues, thème clair ou sombre")}</h3>
-                <p className="mt-1.5 text-sm leading-relaxed opacity-90">{t("Chacun choisit sa langue et son affichage, sur le web comme sur le téléphone.")}</p>
-              </div>
-            </article>
+    <section id="fonctionnalites" className="relative overflow-hidden bg-fleet-dark py-24 text-white lg:py-28">
+      <div aria-hidden className="pointer-events-none absolute inset-0">
+        <Image src="/assets/landing/day-night-road.jpg" alt="" fill sizes="100vw" className="object-cover opacity-40" />
+        <div className="absolute inset-0 bg-gradient-to-b from-fleet-dark via-fleet-dark/85 to-fleet-dark" />
+      </div>
+      <div className="relative mx-auto max-w-6xl px-4 lg:px-8">
+        <div className="mx-auto max-w-3xl text-center">
+          <p className="text-sm font-semibold uppercase tracking-[0.14em] text-sky-300">{t("Fonctionnalités")}</p>
+          <h2 className="mt-3 font-display text-3xl font-bold tracking-tight [text-wrap:balance] sm:text-4xl">{t("Tout le métier de la flotte, dans un seul outil.")}</h2>
+          <p className="mt-4 text-white/70">{t("Conçu avec des transporteurs camerounais : montants en francs CFA, plaques locales, réseau intermittent et équipes réparties sur plusieurs villes.")}</p>
+          <div className="mt-6 flex flex-wrap justify-center gap-2">
+            {["LT-892-CE", "CE-456-AB", "GR-301-AA"].map((p) => <LicensePlate key={p} plate={p} className="text-xs" />)}
           </div>
         </div>
+        <ol className="relative mt-16">
+          <span aria-hidden className="absolute bottom-0 left-6 top-0 border-l-2 border-dashed border-white/20 lg:left-1/2 lg:-translate-x-px" />
+          {modules.map((m, i) => <ModuleStep key={m.title} module={m} index={i} />)}
+        </ol>
       </div>
     </section>
   );
@@ -457,20 +401,23 @@ export function GettingStarted() {
     { icon: UserPlus, title: t("Planifiez et suivez"), text: t("Publiez le premier planning, lancez la première tournée et suivez-la en direct.") },
   ];
   return (
-    <section className="border-y border-border/60 bg-muted/40 py-24">
-      <div className="mx-auto max-w-6xl px-4 lg:px-8">
-        <p className="text-sm font-semibold uppercase tracking-[0.14em] text-primary">{t("Mise en route")}</p>
-        <h2 className="mt-3 max-w-2xl font-display text-3xl font-bold tracking-tight [text-wrap:balance] sm:text-4xl">{t("De l'inscription à la première tournée, en quatre étapes.")}</h2>
-        <ol className="mt-12 grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+    <section className="border-y border-border/60 bg-muted/40 py-24 lg:py-28">
+      <div className="mx-auto max-w-7xl px-4 lg:px-8">
+        <div className="mx-auto max-w-3xl text-center">
+          <p className="text-sm font-semibold uppercase tracking-[0.14em] text-primary">{t("Mise en route")}</p>
+          <h2 className="mt-3 font-display text-3xl font-bold tracking-tight [text-wrap:balance] sm:text-4xl">{t("De l'inscription à la première tournée, en quatre étapes.")}</h2>
+        </div>
+        <ol className="relative mt-16 grid gap-8 sm:grid-cols-2 lg:grid-cols-4 lg:gap-10">
+          {/* Fil qui relie les numéros, visible entre les cartes. */}
+          <span aria-hidden className="absolute left-0 right-0 top-[56px] hidden border-t-2 border-dashed border-primary/30 lg:block" />
           {steps.map(({ icon: Icon, title, text }, i) => (
-            <li key={title} className="relative min-w-0">
-              <div className="flex items-center gap-3">
-                <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-sm font-bold text-primary-foreground">{i + 1}</span>
-                {i < steps.length - 1 && <span aria-hidden className="hidden h-px flex-1 bg-border lg:block" />}
+            <li key={title} className="relative flex min-w-0 flex-col rounded-2xl border border-border/70 bg-card p-8 shadow-sm transition-shadow hover:shadow-lg">
+              <div className="flex items-center justify-between">
+                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-primary text-base font-bold text-primary-foreground shadow-md">{i + 1}</span>
+                <span className="flex h-11 w-11 items-center justify-center rounded-full bg-primary/10 text-primary"><Icon className="h-5 w-5" /></span>
               </div>
-              <Icon className="mt-6 h-5 w-5 text-muted-foreground" />
-              <h3 className="mt-2 font-display text-base font-semibold">{title}</h3>
-              <p className="mt-1.5 text-sm leading-relaxed text-muted-foreground">{text}</p>
+              <h3 className="mt-7 font-display text-lg font-semibold">{title}</h3>
+              <p className="mt-2 text-[15px] leading-relaxed text-muted-foreground">{text}</p>
             </li>
           ))}
         </ol>
