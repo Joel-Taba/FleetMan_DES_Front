@@ -589,6 +589,15 @@ export class MockApiProvider {
     if (pathname === "/api/v1/admin/super/admins") {
       return db.users.filter((u) => u.roles.includes("FLEET_ADMIN"));
     }
+    if (pathname === "/api/v1/public/stats") {
+      const done = (db.trips ?? []).filter((tr) => tr.status === "COMPLETED");
+      return {
+        vehicles: (db.vehicles ?? []).length,
+        drivers: (db.drivers ?? []).length,
+        completedTrips: done.length,
+        kilometers: Math.round(done.reduce((sum, tr) => sum + Number(tr.computedDistanceKm ?? 0), 0)),
+      };
+    }
     if (pathname === "/api/v1/public/subscription-plans") {
       return db.subscriptionPlans
         .filter((p) => p.isActive)

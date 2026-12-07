@@ -1,4 +1,4 @@
-import Image from "next/image";
+import { AuthBackground } from "@/components/fleetman/AuthBackground";
 import { Logo } from "@/components/fleetman/Logo";
 import { Copyright } from "@/components/fleetman/Copyright";
 import { LanguageSelect } from "@/components/LanguageSelect";
@@ -10,15 +10,7 @@ export default function AuthLayout({
 }) {
   return (
     <div className="relative min-h-screen w-full overflow-hidden">
-      <Image
-        src="/assets/login-truck-highway.jpg"
-        alt=""
-        fill
-        className="object-cover"
-        sizes="100vw"
-        quality={75}
-      />
-      <div className="absolute inset-0 bg-gradient-to-br from-fleet-dark/70 via-fleet-dark/55 to-primary/40" />
+      <AuthBackground />
 
       <div className="absolute right-4 top-4 z-20">
         <LanguageSelect className="text-white hover:bg-white/10 [&_option]:text-foreground" />

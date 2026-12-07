@@ -2,11 +2,18 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ArrowRight,
   BarChart3,
   Building2,
+  Car,
+  Gauge,
+  MapPin,
+  Play,
+  ShieldCheck,
+  Users,
+  Zap,
   CalendarClock,
   Check,
   ChevronDown,
@@ -28,59 +35,233 @@ import { Button } from "@/components/ui/button";
 import { LicensePlate } from "@/components/dashboard/LicensePlate";
 import { useLang } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
-
-/** Tracé de route stylisé en fond (Douala → Edéa → Kribi), sans carte réelle. */
-function RoutePattern({ className }: { className?: string }) {
-  return (
-    <svg aria-hidden className={className} viewBox="0 0 1200 600" preserveAspectRatio="xMidYMid slice" fill="none">
-      <path d="M-40 520 C 180 470, 260 360, 420 340 S 700 380, 820 250 S 1040 90, 1260 70" stroke="currentColor" strokeWidth="2" strokeDasharray="2 12" strokeLinecap="round" />
-      <path d="M-40 170 C 160 210, 300 120, 470 150 S 760 260, 930 210 S 1120 120, 1260 160" stroke="currentColor" strokeWidth="1.5" strokeDasharray="1 10" strokeLinecap="round" opacity="0.6" />
-      {[[420, 340], [820, 250], [1040, 118]].map(([x, y]) => (
-        <circle key={x} cx={x} cy={y} r="5" fill="currentColor" />
-      ))}
-    </svg>
-  );
-}
+import { fetchPublicStats, type PublicStats } from "@/lib/api/public";
 
 // ── En-tête : le produit lui-même ────────────────────────────────────────────
+
+/** Étiquette en verre posée sur l'image des véhicules. */
+function GlassTag({ icon: Icon, label, className }: { icon: typeof MapPinned; label: string; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "absolute hidden items-center gap-2 rounded-xl border border-white/30 bg-white/15 px-3 py-2 text-xs font-semibold leading-tight text-white shadow-lg backdrop-blur-md sm:inline-flex",
+        className
+      )}
+    >
+      <Icon className="h-4 w-4 shrink-0 text-sky-200" />
+      {label}
+    </span>
+  );
+}
 
 export function LandingHero() {
   const { t } = useLang();
   return (
-    <section id="accueil" className="relative overflow-hidden bg-fleet-dark pb-20 pt-32 text-white sm:pt-36 lg:pb-28">
+    <section id="accueil" className="relative overflow-hidden bg-fleet-dark pb-28 pt-32 text-white sm:pt-36 lg:pb-36">
       {/* Fond d'origine : la Terre vue de l'espace, Afrique au centre. */}
       <div className="pointer-events-none absolute inset-0" aria-hidden>
         <Image src="/assets/africa-globe-hero.jpg" alt="" fill priority className="object-cover opacity-70" sizes="100vw" quality={75} />
       </div>
-      <div aria-hidden className="absolute inset-0 bg-gradient-to-r from-fleet-dark/80 via-fleet-dark/45 to-fleet-dark/20" />
-      <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-fleet-dark/30 via-transparent to-fleet-dark/60" />
-      <div className="relative mx-auto max-w-7xl px-4 lg:px-8">
-        <div className="min-w-0 max-w-2xl py-10 motion-safe:animate-fade-in-up lg:py-20">
-          <p className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.16em] text-white backdrop-blur-md">
-            <MapPinned className="h-3.5 w-3.5" /> {t("Gestion de flotte · Cameroun et Afrique centrale")}
+      <div aria-hidden className="absolute inset-0 bg-gradient-to-r from-fleet-dark/85 via-fleet-dark/45 to-fleet-dark/10" />
+      <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-fleet-dark/30 via-transparent to-fleet-dark/70" />
+      {/* Grand arc bleu derrière le texte, comme la vague du modèle. */}
+      <div aria-hidden className="absolute -left-1/3 top-0 h-full w-[85%] rounded-r-[50%] bg-gradient-to-br from-primary/25 via-primary/10 to-transparent blur-2xl" />
+
+      <div className="relative mx-auto grid max-w-7xl items-center gap-10 px-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:px-8">
+        <div className="min-w-0 motion-safe:animate-fade-in-up">
+          <p className="inline-flex items-center gap-2 rounded-full border border-primary/40 bg-primary/20 px-4 py-1.5 text-sm font-medium text-white backdrop-blur-md">
+            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary"><Zap className="h-3 w-3" /></span>
+            {t("Votre partenaire de gestion de flotte")}
           </p>
-          <h1 className="mt-6 font-display text-4xl font-bold leading-[1.08] tracking-tight text-white drop-shadow-[0_2px_12px_rgba(0,0,0,0.35)] [text-wrap:balance] sm:text-5xl lg:text-[3.6rem]">
-            {t("Chaque camion, chaque chauffeur, chaque livraison.")}{" "}
-            <span className="text-sky-300">{t("Sous vos yeux.")}</span>
+          <h1 className="mt-6 font-display text-5xl font-bold leading-[1.05] tracking-tight drop-shadow-[0_2px_12px_rgba(0,0,0,0.35)] sm:text-6xl lg:text-[4.2rem]">
+            Fleet<span className="text-sky-300">Man</span>
+            <span className="block text-[0.82em]">{t("la gestion de flotte")}</span>
+            <span className="block text-[0.82em] text-sky-300">{t("réinventée")}</span>
           </h1>
           <p className="mt-6 max-w-xl text-lg leading-relaxed text-white/85">
             {t("FleetMan relie le bureau du gestionnaire au téléphone du chauffeur : plannings, tournées multi-arrêts, incidents, carburant et documents, suivis en direct, même là où le réseau disparaît.")}
           </p>
-          <div className="mt-9 flex flex-wrap gap-3">
-            <Button asChild size="lg" className="gap-2">
-              <Link href="/signup">{t("Créer le compte de mon entreprise")} <ArrowRight className="h-4 w-4" /></Link>
+          <div className="mt-9 flex flex-wrap items-center gap-3">
+            <Button asChild size="lg" className="gap-2 rounded-full px-7">
+              <Link href="#solution">{t("Découvrir la plateforme")} <ArrowRight className="h-4 w-4" /></Link>
             </Button>
-            <Button asChild size="lg" variant="outline" className="border-white/40 bg-white/5 text-white backdrop-blur-sm hover:bg-white/15 hover:text-white">
-              <Link href="#journee">{t("Voir une journée type")}</Link>
+            <Button asChild size="lg" variant="outline" className="gap-3 rounded-full border-white/50 bg-white/5 pl-2 text-white backdrop-blur-sm hover:bg-white/15 hover:text-white">
+              <Link href="#journee">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full border border-white/60"><Play className="h-3.5 w-3.5 fill-current" /></span>
+                {t("Voir une journée type")}
+              </Link>
             </Button>
           </div>
-          <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-white/80">
-            {[t("Offre Découverte gratuite, sans limite de durée"), t("Application chauffeur Android et iPhone"), t("Français, anglais, allemand, espagnol")].map((item) => (
-              <li key={item} className="inline-flex items-center gap-2"><Check className="h-4 w-4 text-emerald-400" /> {item}</li>
-            ))}
-          </ul>
         </div>
 
+        <div className="relative min-w-0 motion-safe:animate-fade-in-up">
+          {/* Repère lumineux au-dessus du camion. */}
+          <div aria-hidden className="absolute left-1/2 top-[-12%] hidden -translate-x-1/2 flex-col items-center sm:flex">
+            <MapPin className="h-14 w-14 fill-primary text-white drop-shadow-[0_0_18px_rgba(38,150,228,0.9)]" />
+            <span className="mt-1 h-3 w-24 rounded-[50%] border-2 border-primary/70 motion-safe:animate-pulse" />
+          </div>
+          <GlassTag icon={MapPinned} label={t("Suivi en temps réel")} className="left-[2%] top-[4%]" />
+          <GlassTag icon={BarChart3} label={t("Gestion intelligente")} className="right-[18%] top-[-14%]" />
+          <GlassTag icon={ShieldCheck} label={t("Performance optimisée")} className="right-0 top-[10%]" />
+          <Image
+            src="/assets/landing/hero-vehicles.webp"
+            alt={t("Voiture, fourgonnette, camion et SUV d'une même flotte")}
+            width={1863}
+            height={588}
+            priority
+            sizes="(min-width: 1024px) 55vw, 100vw"
+            className="relative mt-10 h-auto w-full drop-shadow-[0_24px_30px_rgba(0,0,0,0.45)]"
+          />
+        </div>
+      </div>
+    </section>
+  );
+}
+
+// ── Bandeau des atouts, à cheval sur l'en-tête ───────────────────────────────
+
+export function FeatureStrip() {
+  const { t } = useLang();
+  const items = [
+    { icon: Truck, title: t("Tous vos véhicules"), text: t("Voitures, utilitaires, camions, bus, motos") },
+    { icon: ShieldCheck, title: t("Gestion simplifiée"), text: t("Pilotez votre flotte en un clic") },
+    { icon: MapPinned, title: t("Suivi en temps réel"), text: t("Positions et livraisons en direct") },
+    { icon: WifiOff, title: t("Même sans réseau"), text: t("Le chauffeur continue hors couverture") },
+    { icon: FileCheck2, title: t("Conformité contrôlée"), text: t("Pièces vérifiées avant chaque départ") },
+  ];
+  return (
+    <section className="relative z-10 -mt-16 px-4 lg:px-8">
+      <ul className="mx-auto grid max-w-7xl gap-y-6 rounded-2xl border border-border/60 bg-card p-6 shadow-xl sm:grid-cols-2 lg:grid-cols-5 lg:divide-x lg:divide-border/70 lg:p-7">
+        {items.map(({ icon: Icon, title, text }) => (
+          <li key={title} className="flex min-w-0 items-center gap-3 lg:px-5 lg:first:pl-0 lg:last:pr-0">
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary"><Icon className="h-5 w-5" /></span>
+            <span className="min-w-0">
+              <span className="block font-display text-[15px] font-semibold">{title}</span>
+              <span className="block text-sm text-muted-foreground">{text}</span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+// ── Les chiffres, lus dans la base ───────────────────────────────────────────
+
+export function StatsBand() {
+  const { t, lang } = useLang();
+  const [stats, setStats] = useState<PublicStats | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    fetchPublicStats()
+      .then((s) => alive && setStats(s))
+      .catch(() => alive && setFailed(true));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (failed) return null;
+  const format = (n: number) => new Intl.NumberFormat(lang === "en" ? "en-US" : lang === "de" ? "de-DE" : lang === "es" ? "es-ES" : "fr-FR").format(n);
+  const figures = [
+    { icon: Car, value: stats?.vehicles, label: t("Véhicules suivis") },
+    { icon: Users, value: stats?.drivers, label: t("Chauffeurs") },
+    { icon: Route, value: stats?.completedTrips, label: t("Trajets réalisés") },
+    { icon: Gauge, value: stats?.kilometers, label: t("Kilomètres parcourus") },
+  ];
+  return (
+    <section className="px-4 pt-14 lg:px-8">
+      <div className="relative mx-auto max-w-7xl overflow-hidden rounded-3xl bg-gradient-to-r from-fleet-dark via-[#173e5e] to-fleet-dark px-6 py-10 text-white shadow-xl sm:px-10">
+        <Image src="/assets/landing/world-dots.png" alt="" aria-hidden width={1836} height={800} className="pointer-events-none absolute -left-10 top-1/2 w-[55%] max-w-none -translate-y-1/2 opacity-20" />
+        <div aria-hidden className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-primary/30 blur-3xl" />
+        <dl className="relative grid gap-8 sm:grid-cols-2 lg:grid-cols-4 lg:divide-x lg:divide-white/15">
+          {figures.map(({ icon: Icon, value, label }) => (
+            <div key={label} className="flex items-center justify-center gap-4 lg:px-4">
+              <Icon className="h-10 w-10 shrink-0 text-sky-300" />
+              <div>
+                <dd className="font-display text-3xl font-bold tabular-nums">
+                  {value == null ? <span className="inline-block h-8 w-20 animate-pulse rounded bg-white/15 align-middle" /> : format(value)}
+                </dd>
+                <dt className="text-sm text-white/75">{label}</dt>
+              </div>
+            </div>
+          ))}
+        </dl>
+        <p className="relative mt-6 text-center text-xs text-white/55">{t("Chiffres réels de la plateforme, mis à jour automatiquement.")}</p>
+      </div>
+    </section>
+  );
+}
+
+// ── Une solution complète : l'ordinateur et le téléphone ─────────────────────
+
+function LaptopMockup({ src, alt }: { src: string; alt: string }) {
+  return (
+    <div className="relative w-full">
+      <div className="rounded-t-2xl border-[10px] border-b-[14px] border-[#11161d] bg-[#11161d] shadow-2xl">
+        <div className="relative aspect-[16/10] overflow-hidden rounded-md bg-muted">
+          <Image src={src} alt={alt} fill sizes="(min-width: 1024px) 40vw, 90vw" className="object-cover object-top" />
+        </div>
+      </div>
+      <div className="relative mx-[-6%] h-4 rounded-b-2xl bg-gradient-to-b from-[#d5dbe2] to-[#9aa5b1] shadow-lg">
+        <span className="absolute left-1/2 top-0 h-1.5 w-24 -translate-x-1/2 rounded-b-md bg-[#7c8794]" />
+      </div>
+    </div>
+  );
+}
+
+function PhoneMockup({ src, alt }: { src: string; alt: string }) {
+  return (
+    <div className="relative rounded-[2rem] border-[7px] border-[#11161d] bg-[#11161d] shadow-2xl">
+      <span className="absolute left-1/2 top-1 z-10 h-3 w-14 -translate-x-1/2 rounded-full bg-[#11161d]" />
+      <div className="relative aspect-[9/19] overflow-hidden rounded-[1.55rem] bg-muted">
+        <Image src={src} alt={alt} fill sizes="200px" className="object-cover object-top" />
+      </div>
+    </div>
+  );
+}
+
+export function SolutionShowcase() {
+  const { t } = useLang();
+  const points = [
+    { icon: Route, text: t("Planification des tournées multi-arrêts") },
+    { icon: MapPinned, text: t("Suivi de la flotte en temps réel") },
+    { icon: BarChart3, text: t("Analyses et indicateurs détaillés") },
+    { icon: Smartphone, text: t("Application chauffeur, même hors ligne") },
+  ];
+  return (
+    <section id="solution" className="relative overflow-hidden bg-background pb-24 pt-20 lg:pb-32">
+      <div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-[70%]">
+        <Image src="/assets/landing/solution-city-mist.jpg" alt="" fill sizes="100vw" className="object-cover object-bottom opacity-80 dark:opacity-30" />
+        <div className="absolute inset-0 bg-gradient-to-b from-background via-background/40 to-background/10" />
+      </div>
+      <div className="relative mx-auto grid max-w-7xl items-center gap-12 px-4 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.2fr)_minmax(0,0.75fr)] lg:px-8">
+        <div className="min-w-0">
+          <p className="flex items-center gap-3 font-display text-lg font-semibold text-primary">
+            <span className="h-0.5 w-10 bg-primary" /> {t("Une solution complète pour")}
+          </p>
+          <h2 className="mt-2 font-display text-3xl font-bold tracking-tight [text-wrap:balance] sm:text-4xl">{t("une mobilité plus intelligente")}</h2>
+          <p className="mt-4 text-muted-foreground">
+            {t("Que vous dirigiez une PME de livraison, une société de transport ou la flotte d'une institution, FleetMan vous accompagne à chaque étape.")}
+          </p>
+          <Button asChild size="lg" className="mt-8 gap-2 rounded-full px-7">
+            <Link href="/signup">{t("Commencer maintenant")} <ArrowRight className="h-4 w-4" /></Link>
+          </Button>
+        </div>
+        <div className="relative min-w-0 pb-6 pr-10 sm:pr-16">
+          <LaptopMockup src="/assets/landing/screen-dashboard.png" alt={t("Tableau de bord du gestionnaire FleetMan")} />
+          <div className="absolute bottom-0 right-0 w-[26%] min-w-[96px]">
+            <PhoneMockup src="/assets/landing/screen-mobile.png" alt={t("FleetMan sur téléphone")} />
+          </div>
+        </div>
+        <ul className="min-w-0 space-y-5">
+          {points.map(({ icon: Icon, text }) => (
+            <li key={text} className="flex items-center gap-3 text-[15px] font-medium">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-fleet-dark text-white dark:bg-primary"><Icon className="h-4 w-4" /></span>
+              {text}
+            </li>
+          ))}
+        </ul>
       </div>
     </section>
   );
@@ -102,7 +283,8 @@ export function RoleSplit() {
         t("Valide les pièces, les pleins et les dépenses"),
         t("Pilote budgets, entretiens et indicateurs par flotte"),
       ],
-      tone: "bg-primary/10 text-primary",
+      tone: "bg-primary text-white",
+      image: "/assets/landing/manager-depot.jpg",
     },
     {
       icon: Smartphone,
@@ -115,14 +297,15 @@ export function RoleSplit() {
         t("Garde les papiers de son véhicule et les exporte en PDF"),
         t("Continue à travailler sans réseau : tout part dès le retour de la couverture"),
       ],
-      tone: "bg-warning/15 text-warning",
+      tone: "bg-primary text-white",
+      image: "/assets/landing/driver-mirror.jpg",
     },
   ];
   return (
     <section className="bg-muted/40 py-24">
       <div className="mx-auto max-w-6xl px-4 lg:px-8">
         <div className="max-w-2xl">
-          <p className="text-sm font-semibold uppercase tracking-[0.14em] text-primary">{t("Deux écrans, une même tournée")}</p>
+          <p className="flex items-center gap-3 text-sm font-semibold uppercase tracking-[0.14em] text-primary"><span className="h-0.5 w-8 bg-primary" />{t("Deux écrans, une même tournée")}</p>
           <h2 className="mt-3 font-display text-3xl font-bold tracking-tight [text-wrap:balance] sm:text-4xl">
             {t("Ce que l'un décide au bureau arrive aussitôt dans la cabine de l'autre.")}
           </h2>
@@ -135,16 +318,20 @@ export function RoleSplit() {
           <span className="h-px flex-1 bg-border" />
         </div>
         <div className="mt-6 grid gap-6 md:grid-cols-2">
-          {columns.map(({ icon: Icon, who, lead, items, tone }) => (
-            <article key={who} className="min-w-0 rounded-2xl border border-border/70 bg-card p-7">
-              <div className="flex items-center gap-3">
-                <span className={cn("flex h-11 w-11 items-center justify-center rounded-xl", tone)}><Icon className="h-5 w-5" /></span>
-                <div>
-                  <h3 className="font-display text-lg font-semibold">{who}</h3>
-                  <p className="text-sm text-muted-foreground">{lead}</p>
+          {columns.map(({ icon: Icon, who, lead, items, tone, image }) => (
+            <article key={who} className="min-w-0 overflow-hidden rounded-2xl border border-border/70 bg-card shadow-sm transition-shadow hover:shadow-lg">
+              <div className="relative h-52 sm:h-60">
+                <Image src={image} alt="" fill sizes="(min-width: 768px) 45vw, 100vw" className="object-cover" />
+                <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-fleet-dark/85 via-fleet-dark/20 to-transparent" />
+                <div className="absolute inset-x-0 bottom-0 flex items-center gap-3 p-6 text-white">
+                  <span className={cn("flex h-11 w-11 items-center justify-center rounded-full shadow-lg", tone)}><Icon className="h-5 w-5" /></span>
+                  <div>
+                    <h3 className="font-display text-lg font-semibold">{who}</h3>
+                    <p className="text-sm text-white/80">{lead}</p>
+                  </div>
                 </div>
               </div>
-              <ul className="mt-6 space-y-3">
+              <ul className="space-y-3 p-7">
                 {items.map((item) => (
                   <li key={item} className="flex gap-3 text-[15px] leading-relaxed">
                     <Check className="mt-1 h-4 w-4 shrink-0 text-primary" /> <span>{item}</span>
@@ -174,7 +361,10 @@ export function DayTimeline() {
   ];
   return (
     <section id="journee" className="relative overflow-hidden bg-fleet-dark py-24 text-white">
-      <RoutePattern className="pointer-events-none absolute inset-0 h-full w-full text-white/[0.06]" />
+      <div aria-hidden className="pointer-events-none absolute inset-0">
+        <Image src="/assets/landing/day-night-road.jpg" alt="" fill sizes="100vw" className="object-cover object-right opacity-60" />
+        <div className="absolute inset-0 bg-gradient-to-r from-fleet-dark via-fleet-dark/85 to-fleet-dark/40" />
+      </div>
       <div className="relative mx-auto max-w-6xl px-4 lg:px-8">
         <div className="flex flex-wrap items-end justify-between gap-6">
           <div className="max-w-2xl">
@@ -344,8 +534,9 @@ export function LandingClosing() {
   return (
     <section className="bg-background pb-24">
       <div className="mx-auto max-w-6xl px-4 lg:px-8">
-        <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-primary to-fleet-dark px-6 py-14 text-white sm:px-12">
-          <RoutePattern className="pointer-events-none absolute inset-0 h-full w-full text-white/10" />
+        <div className="relative overflow-hidden rounded-3xl bg-fleet-dark px-6 py-16 text-white shadow-xl sm:px-12">
+          <Image src="/assets/landing/cta-sunset-city.jpg" alt="" aria-hidden fill sizes="(min-width: 1152px) 1152px, 100vw" className="pointer-events-none object-cover object-right" />
+          <div aria-hidden className="absolute inset-0 bg-gradient-to-r from-fleet-dark via-fleet-dark/85 to-primary/30" />
           <div className="relative flex flex-wrap items-center justify-between gap-8">
             <div className="max-w-xl">
               <FileCheck2 className="h-7 w-7 opacity-80" />

@@ -43,6 +43,17 @@ export type RegisterManagerBody = {
   documents: RegisterManagerDocument[];
 };
 
+/** Chiffres globaux de la page d'accueil, lus dans la base (cache serveur de 10 min). */
+export type PublicStats = { vehicles: number; drivers: number; completedTrips: number; kilometers: number };
+
+export function fetchPublicStats() {
+  return apiFetch<PublicStats | { data?: PublicStats }>("/api/v1/public/stats", {}, false).then((raw) => {
+    const s = (raw as { data?: PublicStats })?.data ?? (raw as PublicStats);
+    if (!s || typeof s.vehicles !== "number") throw new Error("stats indisponibles");
+    return s;
+  });
+}
+
 export function fetchPublicSubscriptionPlans() {
   return apiFetch<PublicSubscriptionPlan[] | { data?: PublicSubscriptionPlan[] }>(
     "/api/v1/public/subscription-plans",
