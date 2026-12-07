@@ -14,16 +14,16 @@ export default function manifest(): MetadataRoute.Manifest {
     lang: "en",
     icons: [
       {
-        src: "/assets/logo-fleetMan.svg",
-        sizes: "any",
-        type: "image/svg+xml",
+        src: "/assets/logo-fleetman-192.png",
+        sizes: "192x192",
+        type: "image/png",
         purpose: "any",
       },
       {
-        src: "/assets/logo-fleetMan.svg",
+        src: "/assets/logo-fleetman.png",
         sizes: "512x512",
-        type: "image/svg+xml",
-        purpose: "maskable",
+        type: "image/png",
+        purpose: "any",
       },
     ],
   };

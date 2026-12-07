@@ -15,8 +15,9 @@ export const metadata: Metadata = {
     title: "FleetMan",
   },
   icons: {
-    icon: "/assets/logo-fleetMan.svg",
-    shortcut: "/assets/logo-fleetMan.svg",
+    icon: "/assets/logo-fleetman-192.png",
+    shortcut: "/assets/logo-fleetman-192.png",
+    apple: "/assets/logo-fleetman-192.png",
   },
   // L'application a son propre sélecteur de langue : la traduction automatique du
   // navigateur (Google Traduction) remplace les nœuds texte par des <font>, ce qui fait

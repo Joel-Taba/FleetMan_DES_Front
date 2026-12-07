@@ -16,7 +16,7 @@ async function loadLogoDataUrl(): Promise<string | null> {
   try {
     const img = new Image();
     img.crossOrigin = "anonymous";
-    const url = `${window.location.origin}/assets/logo-fleetMan.svg`;
+    const url = `${window.location.origin}/assets/logo-fleetman.png`;
     await new Promise<void>((resolve, reject) => {
       img.onload = () => resolve();
       img.onerror = reject;

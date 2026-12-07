@@ -28,7 +28,7 @@ export function Logo({
   const content = (
     <div className={cn("flex items-center gap-3", className)}>
       <Image
-        src="/assets/logo-fleetMan.svg"
+        src="/assets/logo-fleetman.png"
         alt="FleetMan"
         width={44}
         height={44}

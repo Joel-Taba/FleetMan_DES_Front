@@ -126,13 +126,13 @@ export function DashboardSidebar({
         className="fm-sidebar sticky top-0 flex h-screen w-[84px] flex-col items-center py-5 text-white"
         style={{ background: SIDEBAR_GRADIENT }}
       >
-        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white/15 backdrop-blur">
+        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white shadow-sm">
           <Image
-            src="/assets/logo-fleetMan.svg"
+            src="/assets/logo-fleetman.png"
             alt="FleetMan"
-            width={30}
-            height={30}
-            className="h-7 w-7 brightness-0 invert"
+            width={40}
+            height={40}
+            className="h-10 w-10 object-contain"
             priority
           />
         </div>
@@ -187,13 +187,13 @@ export function DashboardSidebar({
       style={{ background: SIDEBAR_GRADIENT }}
     >
       <div className="flex items-center gap-3 px-4 py-5">
-        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/15 backdrop-blur">
+        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white shadow-sm">
           <Image
-            src="/assets/logo-fleetMan.svg"
+            src="/assets/logo-fleetman.png"
             alt="FleetMan"
-            width={28}
-            height={28}
-            className="h-7 w-7 brightness-0 invert"
+            width={40}
+            height={40}
+            className="h-9 w-9 object-contain"
           />
         </div>
         <div className="min-w-0 flex-1">

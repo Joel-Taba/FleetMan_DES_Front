@@ -38,8 +38,8 @@ export function GlassHeader({ onMenuClick }: { onMenuClick: () => void }) {
       <div className="mx-auto flex w-full max-w-xl items-center justify-between gap-2 px-4 py-3">
         <GlassIconButton icon={Menu} label={t("Menu")} onClick={onMenuClick} />
         <Link href="/dashboard/driver" className="flex min-w-0 items-center gap-2">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/15 bg-white/10">
-            <Image src="/assets/logo-fleetMan.svg" alt="FleetMan" width={40} height={40} className="h-10 w-10 scale-[1.6] brightness-0 invert" />
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full border border-white/15 bg-white">
+            <Image src="/assets/logo-fleetman.png" alt="FleetMan" width={40} height={40} className="h-9 w-9 object-contain" />
           </span>
           <span className="hidden font-display text-lg font-semibold tracking-tight text-white min-[370px]:inline">FleetMan</span>
         </Link>
