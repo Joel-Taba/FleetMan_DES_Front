@@ -609,6 +609,30 @@ export type ShiftChangeBody = {
   workRuleOverride?: string;
 };
 
+/** Ressource déjà prise sur un créneau : par un poste, un trajet ou une place d'équipier. */
+export type SlotBusy = {
+  resource: "DRIVER" | "VEHICLE";
+  resourceId: string;
+  reason: "ASSIGNMENT" | "TRIP" | "CREW";
+  /** Véhicule du chauffeur, ou chauffeur du véhicule (absent pour l'équipage). */
+  partnerId: string | null;
+  /** Plaque du véhicule partenaire, ou nom du chauffeur partenaire. */
+  partnerLabel: string | null;
+  busyStart: string | null;
+  busyEnd: string | null;
+  /** Début du créneau demandé concerné (série : un créneau par jour). */
+  requestedStart: string;
+};
+
+/** Chauffeurs et véhicules de la flotte déjà pris sur ces créneaux (formulaire de poste, lecture seule). */
+export function fetchAssignmentOccupancy(body: {
+  fleetId: string;
+  slots: { start: string; end: string }[];
+  excludeAssignmentId?: string;
+}) {
+  return apiFetch<SlotBusy[]>("/api/v1/assignments/occupancy", { method: "POST", body: JSON.stringify(body) });
+}
+
 /** Contrôle des règles de temps de travail avant d'enregistrer un poste (aucune écriture). */
 export function checkWorkRules(params: {
   fleetId: string;
@@ -889,21 +913,25 @@ export async function downloadKpiCsv(
 export function fetchGeofenceZones() {
   return fetchList<GeofenceZone>("/api/v1/geofence/my-zones");
 }
+// Zones (création, modification) et alertes : voir lib/api/geofence.ts.
 
 // ── Types inline supplémentaires ─────────────────────────────────────────────
 
+/** Zone d'une flotte (cercle : centre + rayon ; polygone : sommets [lat, lng]). */
 export type GeofenceZone = {
   id: string;
-  name: string;
-  label?: string;
-  type: string;
-  zoneType?: string;
-  active: boolean;
   fleetId: string;
+  name: string;
+  shape: "CIRCLE" | "POLYGON";
+  centerLat: number | null;
+  centerLng: number | null;
+  radiusM: number | null;
+  vertices: [number, number][];
+  /** EXIT : alerte à la sortie ; ENTRY : alerte à l'entrée (zone interdite). */
+  alertOn: "EXIT" | "ENTRY";
+  active: boolean;
   createdAt: string;
-  latitude?: number;
-  longitude?: number;
-  radius?: number;
+  updatedAt: string | null;
 };
 
 // ── Budgets & dépenses ───────────────────────────────────────────────────────

@@ -941,6 +941,12 @@ export class MockApiProvider {
 
     // Geofencing
     if (pathname === "/api/v1/geofence/my-zones") return db.geofenceZones;
+    if (pathname === "/api/v1/geofence/zones") {
+      const fleet = params.get("fleetId");
+      return fleet ? db.geofenceZones.filter((z) => z.fleetId === fleet) : db.geofenceZones;
+    }
+    if (pathname === "/api/v1/geofence/status") return { enabled: false, alertMode: "poll" };
+    if (pathname === "/api/v1/geofence/alerts") return [];
 
     // Admin — managers
     if (pathname === "/api/v1/admin/management/managers") return db.fleetManagers;
@@ -1141,6 +1147,8 @@ export class MockApiProvider {
     const { pathname, params: postParams } = parsePath(path);
     const crew = mockTripCrewRequest("POST", pathname, postParams, body ?? {}, db);
     if (crew !== undefined) return crew;
+    // Démo : occupation non simulée, tous les chauffeurs et véhicules apparaissent libres.
+    if (pathname === "/api/v1/assignments/occupancy") return [];
 
     // Check-list avant départ (agent F) : décision, contournement.
     const checklistPost = mockChecklistPost(db.trips, db.vehicles, pathname, body);

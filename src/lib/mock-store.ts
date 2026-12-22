@@ -495,9 +495,9 @@ export function createDefaultMockDatabase(): MockDatabase {
   ];
 
   const geofenceZones: GeofenceZone[] = [
-    { id: "gz1", name: "Dépôt Yaoundé", type: "DEPOT", active: true, fleetId: "f1", createdAt: isoDaysAgo(60), latitude: 3.848, longitude: 11.502, radius: 800 },
-    { id: "gz2", name: "Zone Port Douala", type: "RESTRICTED", active: true, fleetId: "f2", createdAt: isoDaysAgo(45), latitude: 4.051, longitude: 9.767, radius: 1200 },
-    { id: "gz3", name: "Centre-ville VIP", type: "SERVICE", active: false, fleetId: "f3", createdAt: isoDaysAgo(30), latitude: 4.05, longitude: 9.7, radius: 600 },
+    { id: "gz1", name: "Dépôt Yaoundé", shape: "CIRCLE", alertOn: "EXIT", active: true, fleetId: "f1", createdAt: isoDaysAgo(60), updatedAt: null, centerLat: 3.848, centerLng: 11.502, radiusM: 800, vertices: [] },
+    { id: "gz2", name: "Zone Port Douala", shape: "POLYGON", alertOn: "ENTRY", active: true, fleetId: "f2", createdAt: isoDaysAgo(45), updatedAt: null, centerLat: null, centerLng: null, radiusM: null, vertices: [[4.04, 9.68], [4.04, 9.70], [4.06, 9.70], [4.06, 9.68]] },
+    { id: "gz3", name: "Centre-ville VIP", shape: "CIRCLE", alertOn: "EXIT", active: false, fleetId: "f3", createdAt: isoDaysAgo(30), updatedAt: null, centerLat: 4.05, centerLng: 9.7, radiusM: 600, vertices: [] },
   ];
 
   const fleetManagers: AdminUserDetail[] = [
