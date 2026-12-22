@@ -8,7 +8,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import type { AuthSession, AuthUser } from "@/lib/auth/types";
 import {
   canRefreshSession,
@@ -22,6 +22,7 @@ import {
   syncSessionRolesFromToken,
 } from "@/lib/auth/session";
 import { loginRequest } from "@/lib/api/mock-wrapper";
+import { requestSsoLogout } from "@/lib/api/sso";
 import { fetchMyAccount } from "@/lib/api/account";
 import { ensureValidSession, PROACTIVE_REFRESH_SECONDS, refreshSession } from "@/lib/auth/refresh";
 import { purgeOfflineData } from "@/lib/offline/sync/sync-meta";
@@ -46,7 +47,9 @@ type AuthContextValue = {
   isAuthenticated: boolean;
   isLoading: boolean;
   login: (identifier: string, password: string) => Promise<void>;
-  logout: () => void;
+  /** Ouvre la session reçue (connexion SSO) et renvoie la session enrichie du profil. */
+  openSession: (session: AuthSession) => Promise<AuthSession>;
+  logout: () => Promise<void>;
   hasRole: (role: UserRole) => boolean;
   updateProfile: (patch: Partial<AuthUser>) => void;
 };
@@ -55,6 +58,13 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const router = useRouter();
+  const pathname = usePathname();
+  /**
+   * Page de retour SSO (souvent la fenêtre de reprise d'une session expirée) :
+   * aucune vérification ni invite de reconnexion ici, sinon cette fenêtre
+   * fermerait la session partagée (localStorage) de l'onglet d'origine.
+   */
+  const onSsoCallback = pathname === "/auth/callback";
   const [session, setSession] = useState<AuthSession | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -70,6 +80,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       syncSessionRolesFromToken();
       setSession(getSession() ?? stored);
+
+      // Retour SSO : la page ouvre elle-même la nouvelle session (voir onSsoCallback).
+      if (window.location.pathname === "/auth/callback") {
+        if (!cancelled) setIsLoading(false);
+        return;
+      }
 
       await ensureValidSession();
 
@@ -151,7 +167,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
    * point d'expirer ; un incident réseau ne déclenche jamais d'invite.
    */
   useEffect(() => {
-    if (!hasSession) return;
+    if (!hasSession || onSsoCallback) return;
     let busy = false;
 
     const tick = async () => {
@@ -199,44 +215,64 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("focus", onWake);
       window.removeEventListener("online", onWake);
     };
-  }, [hasSession, router]);
+  }, [hasSession, onSsoCallback, router]);
+
+  /**
+   * Ouvre une session à partir des jetons reçus (connexion par mot de passe de
+   * test ou échange SSO) : même stockage, puis profil complet du compte.
+   */
+  const openSession = useCallback(async (next: AuthSession): Promise<AuthSession> => {
+    saveSession(next);
+    setSession(next);
+    try {
+      const profile = await fetchMyAccount({ redirectOnAuthFailure: false });
+      const enriched: AuthSession = {
+        ...next,
+        user: {
+          ...next.user,
+          firstName: cleanProfileField(profile.firstName) || cleanProfileField(next.user.firstName),
+          lastName: cleanProfileField(profile.lastName) || cleanProfileField(next.user.lastName),
+          email: profile.email ?? next.user.email,
+          phone: profile.phone ?? next.user.phone,
+          photoUrl: profile.photoUrl ?? next.user.photoUrl,
+          roles: (profile.roles as AuthUser["roles"])?.length
+            ? (profile.roles as AuthUser["roles"])
+            : next.user.roles,
+        },
+      };
+      saveSession(enriched);
+      setSession(enriched);
+      return enriched;
+    } catch {
+      return next;
+    }
+  }, []);
 
   const login = useCallback(
     async (identifier: string, password: string) => {
       const next = await loginRequest({ identifier, password });
-      saveSession(next);
-      setSession(next);
-      try {
-        const profile = await fetchMyAccount();
-        const enriched: AuthSession = {
-          ...next,
-          user: {
-            ...next.user,
-            firstName: cleanProfileField(profile.firstName) || cleanProfileField(next.user.firstName),
-            lastName: cleanProfileField(profile.lastName) || cleanProfileField(next.user.lastName),
-            email: profile.email ?? next.user.email,
-            phone: profile.phone ?? next.user.phone,
-            photoUrl: profile.photoUrl ?? next.user.photoUrl,
-            roles: (profile.roles as AuthUser["roles"])?.length
-              ? (profile.roles as AuthUser["roles"])
-              : next.user.roles,
-          },
-        };
-        saveSession(enriched);
-        setSession(enriched);
-        router.replace(getDashboardPathForUser(enriched.user));
-      } catch {
-        router.replace(getDashboardPathForUser(next.user));
-      }
+      const opened = await openSession(next);
+      router.replace(getDashboardPathForUser(opened.user));
     },
-    [router]
+    [router, openSession]
   );
 
-  const logout = useCallback(() => {
+  /**
+   * Déconnexion complète : révocation des jetons par le backend, session locale
+   * effacée, puis le portail Yowyob One ID ferme aussi sa session (sinon le
+   * prochain clic sur « Se connecter » reconnecterait sans rien demander).
+   * Repli : déconnexion locale si le backend ne répond pas.
+   */
+  const logout = useCallback(async () => {
+    const logoutUrl = await requestSsoLogout();
     void purgeOfflineData();
     clearSession();
     setSession(null);
-    router.replace("/login");
+    if (logoutUrl) {
+      window.location.assign(logoutUrl);
+    } else {
+      router.replace("/login");
+    }
   }, [router]);
 
   const updateProfile = useCallback((patch: Partial<AuthUser>) => {
@@ -262,11 +298,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isAuthenticated: !!session,
       isLoading,
       login,
+      openSession,
       logout,
       hasRole,
       updateProfile,
     }),
-    [session, isLoading, login, logout, hasRole, updateProfile]
+    [session, isLoading, login, openSession, logout, hasRole, updateProfile]
   );
 
   return (

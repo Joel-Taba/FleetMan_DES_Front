@@ -602,7 +602,7 @@ export function AccountSettings() {
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
                   <MessageSquare className="h-3.5 w-3.5" /> {t("Pensez à vous déconnecter sur un poste partagé.")}
                 </p>
-                <Button type="button" variant="destructive" onClick={logout} className="gap-2">
+                <Button type="button" variant="destructive" onClick={() => void logout()} className="gap-2">
                   <LogOut className="h-4 w-4" />
                   {t("Déconnexion")}
                 </Button>

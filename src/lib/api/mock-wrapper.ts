@@ -7,8 +7,6 @@ import {
   apiFetchFormData as realApiFetchFormData,
   authorizedFetch,
   loginRequest as realLoginRequest,
-  forgotPasswordRequest as realForgotPasswordRequest,
-  resetPasswordRequest as realResetPasswordRequest,
   type ApiFetchOptions,
   throwApiError,
 } from "./client";
@@ -124,25 +122,6 @@ export async function loginRequest(payload: LoginPayload) {
     return session;
   }
   return realLoginRequest(payload);
-}
-
-export async function forgotPasswordRequest(email: string): Promise<void> {
-  if (USE_MOCK && typeof window !== "undefined") {
-    await new Promise((r) => setTimeout(r, 400));
-    return;
-  }
-  return realForgotPasswordRequest(email);
-}
-
-export async function resetPasswordRequest(
-  resetToken: string,
-  newPassword: string
-): Promise<void> {
-  if (USE_MOCK && typeof window !== "undefined") {
-    await new Promise((r) => setTimeout(r, 400));
-    return;
-  }
-  return realResetPasswordRequest(resetToken, newPassword);
 }
 
 export { API_BASE, ApiError, type ApiFetchOptions };

@@ -7,7 +7,7 @@ const EXPIRY_SKEW_SECONDS = 60;
 
 const FLEET_ROLE_PREFIX = /^(?:ROLE_)?(FLEET_[A-Z_]+)/;
 
-function decodeJwtPayload(token: string): Record<string, unknown> | null {
+export function decodeJwtPayload(token: string): Record<string, unknown> | null {
   const raw = token.replace(/^Bearer\s+/i, "").trim();
   const parts = raw.split(".");
   if (parts.length !== 3 || parts.some((p) => !p)) return null;

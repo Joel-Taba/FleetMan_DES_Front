@@ -13,6 +13,8 @@ import { Tooltip } from "@/components/ui/tooltip";
 import { SyncStatusBadge } from "@/components/offline/SyncStatusBadge";
 import { StaleDataIndicator } from "@/components/offline/StaleDataIndicator";
 import { FleetScopeSwitcher } from "@/components/dashboard/FleetScopeSwitcher";
+import { CompanySwitcher } from "@/components/dashboard/CompanySwitcher";
+import { AppLauncher } from "@/components/dashboard/AppLauncher";
 import { cn } from "@/lib/utils";
 import { useCallback, useEffect, useState } from "react";
 import { countUnreadAlerts } from "@/lib/api/manager";
@@ -130,6 +132,8 @@ export function DashboardHeader({ onMenuClick }: DashboardHeaderProps) {
           )}
 
           <ThemeToggle buttonClassName={iconButton} />
+          <CompanySwitcher buttonClassName={iconButton} />
+          <AppLauncher buttonClassName={iconButton} />
 
           <span className="mx-0.5 h-5 w-px bg-border" aria-hidden />
           <LanguageSelect className="rounded-xl hover:bg-white hover:shadow-sm dark:hover:bg-card" />

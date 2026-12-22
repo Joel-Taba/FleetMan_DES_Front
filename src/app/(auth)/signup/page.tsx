@@ -1,5 +1,5 @@
 import { Suspense } from "react";
-import { SignupForm } from "@/components/fleetman/auth/SignupForm";
+import { SignupRedirect } from "@/components/fleetman/auth/SignupRedirect";
 
 export const metadata = {
   title: "Sign up | FleetMan",
@@ -8,7 +8,7 @@ export const metadata = {
 export default function SignupPage() {
   return (
     <Suspense fallback={<div className="p-8 text-center text-muted-foreground">…</div>}>
-      <SignupForm />
+      <SignupRedirect />
     </Suspense>
   );
 }

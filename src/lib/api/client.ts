@@ -237,7 +237,7 @@ export async function apiFetch<T>(
   return unwrapApiData<T>(body);
 }
 
-function mapAuthResponse(data: AuthPayload) {
+export function mapAuthResponse(data: AuthPayload) {
   const clean = (value?: string | null) => (value && value !== "null" ? value : "");
   return {
     accessToken: data.accessToken,
@@ -266,31 +266,6 @@ export async function loginRequest(payload: LoginPayload) {
     false
   );
   return mapAuthResponse(data);
-}
-
-export async function forgotPasswordRequest(email: string): Promise<void> {
-  await apiFetch<unknown>(
-    "/api/v1/auth/forgot-password",
-    {
-      method: "POST",
-      body: JSON.stringify({ email }),
-    },
-    false
-  );
-}
-
-export async function resetPasswordRequest(
-  resetToken: string,
-  newPassword: string
-): Promise<void> {
-  await apiFetch<unknown>(
-    "/api/v1/auth/reset-password",
-    {
-      method: "POST",
-      body: JSON.stringify({ resetToken, newPassword }),
-    },
-    false
-  );
 }
 
 /**

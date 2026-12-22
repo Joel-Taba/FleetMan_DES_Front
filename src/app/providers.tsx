@@ -16,7 +16,9 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
     pathname === "/login" ||
     pathname === "/signup" ||
     pathname === "/forgot-password" ||
-    pathname === "/reset-password";
+    pathname === "/reset-password" ||
+    pathname === "/auth/callback" ||
+    pathname === "/onboarding";
 
   return (
     <ThemeProvider>

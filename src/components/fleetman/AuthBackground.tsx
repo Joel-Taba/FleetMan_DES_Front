@@ -5,11 +5,11 @@ import { usePathname } from "next/navigation";
 
 /**
  * Fond plein écran des pages publiques de compte : route entre collines au coucher du soleil pour la
- * connexion (et le mot de passe oublié), ville sous ciel bleu pour l'inscription.
+ * connexion (et le mot de passe oublié), ville sous ciel bleu pour l'inscription et l'activation d'une entreprise.
  */
 export function AuthBackground() {
   const pathname = usePathname() ?? "";
-  const signup = pathname.startsWith("/signup");
+  const signup = pathname.startsWith("/signup") || pathname.startsWith("/onboarding");
   return (
     <>
       <Image

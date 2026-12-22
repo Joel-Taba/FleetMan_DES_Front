@@ -1,14 +1,9 @@
-import { Suspense } from "react";
-import { ResetPasswordForm } from "@/components/fleetman/auth/ResetPasswordForm";
+import { PasswordOnPortal } from "@/components/fleetman/auth/PasswordOnPortal";
 
 export const metadata = {
   title: "New password | FleetMan",
 };
 
 export default function ResetPasswordPage() {
-  return (
-    <Suspense fallback={<p className="text-muted-foreground">…</p>}>
-      <ResetPasswordForm />
-    </Suspense>
-  );
+  return <PasswordOnPortal />;
 }

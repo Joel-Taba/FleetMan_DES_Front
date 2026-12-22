@@ -1,6 +1,13 @@
 "use client";
 
 import { useCallback, useMemo, useSyncExternalStore } from "react";
+import {
+  applySwitchedSession,
+  getCurrentWorkContext,
+  loadWorkContexts,
+  switchWorkContext,
+  type SwitchOutcome,
+} from "@/lib/auth/contexts";
 
 /**
  * Flotte de travail du gestionnaire : « toutes » (null) ou une flotte précise. Choisie dans
@@ -74,4 +81,53 @@ export function useScoped<T>(items: T[] | null | undefined, fleetOf: (item: T) =
     // fleetOf est une fonction de lecture stable en pratique.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items, fleetId]);
+}
+
+/** Résultat du choix de la flotte de travail (voir `chooseWorkingFleet`). */
+export type WorkingFleetOutcome =
+  | { kind: "local" }
+  | { kind: "reloading" }
+  | { kind: "failed"; outcome: SwitchOutcome };
+
+/**
+ * Choisit la flotte de travail. Le filtre reste local entre les flottes de la personne, sauf
+ * pour un jeton limité à une agence (gestionnaire rattaché à ses flottes) : passer à une flotte
+ * d'une AUTRE agence demande alors un nouveau jeton (switch-context avec l'agence de la flotte),
+ * sinon le noyau refuserait ses données. Jeton de toute l'entreprise : filtre local seul.
+ */
+export async function chooseWorkingFleet(
+  fleetId: string | null,
+  fleets: Array<{ id: string; kernelAgencyId?: string | null }>
+): Promise<WorkingFleetOutcome> {
+  const current = getCurrentWorkContext();
+  const targetAgency = fleetId ? fleets.find((f) => f.id === fleetId)?.kernelAgencyId ?? null : null;
+  if (!fleetId || !current.agencyId || !targetAgency || targetAgency === current.agencyId) {
+    setFleetScope(fleetId);
+    return { kind: "local" };
+  }
+  const contexts = await loadWorkContexts();
+  const ctx =
+    contexts?.contexts.find((c) => c.organizationId === (contexts.current?.organizationId ?? current.organizationId)) ??
+    contexts?.contexts.find((c) => c.current);
+  if (!ctx) {
+    // Changement indisponible (404) : on garde l'ancien comportement, filtre local seul.
+    setFleetScope(fleetId);
+    return { kind: "local" };
+  }
+  const outcome = await switchWorkContext({ tenantId: ctx.tenantId, organizationId: ctx.organizationId, agencyId: targetAgency });
+  if (outcome.kind === "ok") {
+    setFleetScope(fleetId);
+    await applySwitchedSession(outcome.session);
+    return { kind: "reloading" };
+  }
+  if (outcome.kind === "mfa") {
+    setFleetScope(fleetId);
+    window.location.assign(outcome.url);
+    return { kind: "reloading" };
+  }
+  if (outcome.kind === "unsupported") {
+    setFleetScope(fleetId);
+    return { kind: "local" };
+  }
+  return { kind: "failed", outcome };
 }

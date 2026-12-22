@@ -30,19 +30,6 @@ export type RegisterManagerDocument = {
   notes?: string;
 };
 
-export type RegisterManagerBody = {
-  username: string;
-  password: string;
-  email: string;
-  phone: string;
-  firstName: string;
-  lastName: string;
-  companyName: string;
-  requestedPlanId?: string;
-  requestedBillingCycle?: "MONTHLY" | "ANNUAL";
-  documents: RegisterManagerDocument[];
-};
-
 /** Chiffres globaux de la page d'accueil, lus dans la base (cache serveur de 10 min). */
 export type PublicStats = { vehicles: number; drivers: number; completedTrips: number; kilometers: number };
 
@@ -77,10 +64,3 @@ export function fetchPublicSubscriptionPlans() {
   });
 }
 
-export function registerManager(body: RegisterManagerBody) {
-  return apiFetch<{ id: string; status: string; message: string }>(
-    "/api/v1/public/register-manager",
-    { method: "POST", body: JSON.stringify(body) },
-    false
-  );
-}

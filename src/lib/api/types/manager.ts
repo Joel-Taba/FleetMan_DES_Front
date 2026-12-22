@@ -70,6 +70,8 @@ export type FleetResponse = {
   creationDate: string;
   managerUserId: string;
   vehicleCount: number | null;
+  /** Agence Yowyob de la flotte (flotte = agence du noyau), si le backend l'expose. */
+  kernelAgencyId?: string | null;
 };
 
 export type VehicleLocation = { latitude: number; longitude: number };
