@@ -40,7 +40,6 @@ import {
 import { FEATURE_LABELS, PLAN_FEATURE_KEYS, type PlanFeatureKey } from "./plan-features";
 
 export const MOCK_STORAGE_KEY = "fleetman_mock_db";
-export const MOCK_PASSWORD = "FleetMan2026!";
 
 export type MockUserRecord = {
   id: string;
@@ -50,7 +49,6 @@ export type MockUserRecord = {
   firstName: string;
   lastName: string;
   roles: UserRole[];
-  password: string;
   companyName?: string;
 };
 
@@ -236,7 +234,6 @@ const DEMO_USERS: MockUserRecord[] = [
     firstName: "Super",
     lastName: "Admin",
     roles: ["FLEET_SUPER_ADMIN"],
-    password: MOCK_PASSWORD,
   },
   {
     id: "user-admin-001",
@@ -246,7 +243,6 @@ const DEMO_USERS: MockUserRecord[] = [
     firstName: "Jean",
     lastName: "Admin",
     roles: ["FLEET_ADMIN"],
-    password: MOCK_PASSWORD,
   },
   {
     id: DEMO_MANAGER_ID,
@@ -256,7 +252,6 @@ const DEMO_USERS: MockUserRecord[] = [
     firstName: "Paul",
     lastName: "Manager",
     roles: ["FLEET_MANAGER"],
-    password: MOCK_PASSWORD,
     companyName: "Transport Express CM",
   },
   {
@@ -267,7 +262,6 @@ const DEMO_USERS: MockUserRecord[] = [
     firstName: "André",
     lastName: "Mbarga",
     roles: ["FLEET_DRIVER"],
-    password: MOCK_PASSWORD,
   },
 ];
 
@@ -1546,7 +1540,9 @@ export function authenticateMockUser(
       u.email.toLowerCase() === idNorm ||
       u.username.toLowerCase() === idNorm
   );
-  if (!user || user.password !== password) return null;
+  // Mode démo hors ligne : aucune donnée réelle, donc aucun mot de passe stocké dans le front.
+  // Tout mot de passe non vide ouvre le compte de démo choisi.
+  if (!user || !password.trim()) return null;
 
   return {
     accessToken: `mock-token-${user.id}`,
